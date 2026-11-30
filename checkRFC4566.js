@@ -665,6 +665,9 @@ const test_514_1 = (sdp, params) => {
       errors.push(new LineError(stream.line, 'Media field (\'m=\') is not an acceptable pattern, which must be of the form \'m=<media> <port>[/<number of ports>] <proto> <fmt> ...\', as per RFC 4566 Section 5.14.'));
       continue;
     }
+    if (+mMatch[2] > 65535) {
+      errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, port '${mMatch[2]}' must be in the range 0 to 65535 inclusive, because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1.`));
+    }
     if (rtpProtos.includes(mMatch[3])) {
       for (let format of mMatch[4].trim().split(/\s+/).filter(format => !isPayloadType(format))) {
         errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, format '${format}' must be an RTP payload type number in the range 0 to 127 inclusive, as per RFC 4566 Section 5.14, RFC 8866 Section 6.6 and RFC 3550 Section 5.1.`));

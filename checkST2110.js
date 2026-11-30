@@ -572,7 +572,7 @@ const test_10_84_1 = (sdp, params) => {
   return errors;
 };
 
-// ST 2110-10 Section 6.2 Test 1 - Media descriptions have an acceptable pattern, port, protocol and payload type
+// ST 2110-10 Section 6.2 Test 1 - Media descriptions have an acceptable pattern, protocol and payload type
 const test_10_62_1 = (sdp, params) => {
   let errors = [];
   let lines = splitLines(sdp);
@@ -585,11 +585,6 @@ const test_10_62_1 = (sdp, params) => {
       }
       continue;
     }
-    // Check port number - ST 2110-10 Section 6.2 says shall be UDP, so assume 0-65535
-    let port = +mediaMatch[2];
-    if (isNaN(port) || port < 0 || port > 65535) {
-      errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, port '${port}' shall be a UDP port in the range 0 to 65535 inclusive, as per ST 2110-10 Section 6.2.`));
-    }
     // Check RTP type - ST 2110-10 Section 6.2 says shall be RTP, no allowance for SRTP
     if (mediaMatch[4] === 'RTP/SAVP') {
       errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, the transport protocol shall be 'RTP/AVP', as per ST 2110-10 Section 6.2.`));
@@ -601,7 +596,7 @@ const test_10_62_1 = (sdp, params) => {
     }
   }
   if (params.verbose && errors.length == 0) {
-    console.log('Test Passed: ST 2110-10 Section 6.2 Test 1 - Media descriptions have an acceptable pattern, port, protocol and payload type.');
+    console.log('Test Passed: ST 2110-10 Section 6.2 Test 1 - Media descriptions have an acceptable pattern, protocol and payload type.');
   }
   return errors;
 };

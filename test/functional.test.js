@@ -1381,6 +1381,11 @@ test('RFC 4566 Section 5.14 tests report a media field that is not an acceptable
   t.same(messages(replace(raw, 'RTP/AVP 97', 'RTP/AVP 97 096')), [payloadType('096')], 'an RTP format with a leading zero is reported');
   t.same(messages(replace(raw, 'RTP/AVP 97', 'UDP/TLS/RTP/SAVPF 97 128'), { ...cliDefaults, skipST2110: true }), [payloadType('128')],
     'a format of another RTP profile that is not a payload type number is reported');
+  const port = `Line ${mLine}: For stream 1, port '65536' must be in the range 0 to 65535 inclusive, because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1.`;
+  t.same(messages(replace(raw, 'm=video 27346', 'm=video 65536')), [port], 'a port that is not 16 bits is reported once');
+  t.same(messages(replace(raw, 'm=video 27346', 'm=video 65536'), { ...cliDefaults, skipST2110: true }), [port], 'a port that is not 16 bits is reported without the ST 2110 tests');
+  t.same(messages(replace(raw, 'm=video 27346', 'm=video 65536/2')), [port], 'a port with a number of ports that is not 16 bits is reported once');
+  t.same(messages(replace(raw, 'm=video 27346', 'm=video 65535'), { ...cliDefaults, skipST2110: true }), [], 'the largest port is accepted');
   t.same(messages(replace(raw, 'm=video 27346 RTP/AVP', 'm=video  27346\tRTP/SAVP')), [`Line ${mLine}: For stream 1, the transport protocol shall be 'RTP/AVP', as per ST 2110-10 Section 6.2.`],
     'a media field with other whitespace between its subfields is an acceptable pattern');
   const text = replace(raw, 'm=video', 'm=text');
