@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const test = require('tape');
 const { getSDP } = require('../index.js');
@@ -95,6 +96,22 @@ test('getSDP rejects responses that are not application/sdp', async t => {
     );
   } finally {
     await closeServer(server);
+    t.end();
+  }
+});
+
+test('getSDP reads a file whose relative path starts with http', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sdpoker-getsdp-'));
+  const workingDirectory = process.cwd();
+
+  try {
+    fs.writeFileSync(path.join(directory, 'http-stream.sdp'), fixtureBody);
+    process.chdir(directory);
+    const sdp = await getSDP('http-stream.sdp');
+    t.equal(sdp, fixtureBody, 'returns the contents of the file');
+  } finally {
+    process.chdir(workingDirectory);
+    fs.rmSync(directory, { recursive: true, force: true });
     t.end();
   }
 });

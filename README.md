@@ -66,7 +66,7 @@ A number of options can be used to configure the behavior of the test. To see th
 
 Install SDPoker as a dependency for the project you are working on:
 
-    npm install --save sdpoker
+    npm install --save AMWA-TV/sdpoker
 
 Use the module in your project with the following line:
 
@@ -76,7 +76,7 @@ const { getSDP, checkRFC4566, checkRFC4570, checkST2110 } = require('sdpoker');
 
 ### Get SDP
 
-The `getSDP(path)` method returns a native promise to read or download an SDP file from the given path. If the path starts with `http://`, the SDP file is requested from the given address. Otherwise, the path is treated as a file path related to the current working directory.
+The `getSDP(path)` method returns a native promise to read or download an SDP file from the given path. If the path is an `http://` or `https://` URL, the SDP file is requested from the given address, and the promise is rejected unless the response is successful and its `Content-Type` is `application/sdp`. Otherwise, the path is treated as a file path relative to the current working directory.
 
 For example:
 

@@ -111,6 +111,28 @@ test('CLI validates a valid SDP fixture and exits cleanly', t => {
   t.end();
 });
 
+test('CLI validates a file whose relative path starts with http', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sdpoker-cli-'));
+
+  try {
+    fs.copyFileSync(validFixture, path.join(directory, 'http-stream.sdp'));
+    const result = spawnSync(process.execPath, [cliPath, 'http-stream.sdp'], { encoding: 'utf8', cwd: directory });
+
+    t.equal(result.stderr, '', 'sdpoker http-stream.sdp reads the file and reports no errors');
+    t.equal(result.status, 0, 'sdpoker http-stream.sdp exits with code 0');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+  t.end();
+});
+
+test('CLI exits with code 1 when the SDP file cannot be fetched', t => {
+  // Nothing listens on port 1, so the connection is refused
+  const result = runCli(['http://127.0.0.1:1/st2110-20.sdp']);
+
+  t.equal(result.status, 1, 'sdpoker exits with code 1');
+  t.end();
+});
 test('CLI skip options skip each group of checks', t => {
   // Each fixture fails only the groups of checks that its options skip
   const skipCases = [

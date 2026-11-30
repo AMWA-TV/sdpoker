@@ -22,7 +22,7 @@ const { allSections : checkRFC4570 } = require('./checkRFC4570.js');
 const { allSections : checkST2110 } = require('./checkST2110.js');
 
 const getSDP = (path) => {
-  return (path.startsWith('http')) ?
+  return (/^https?:\/\//i.test(path)) ?
     fetch(path).then(res => {
       if (!res.ok) {
         return Promise.reject(new Error(
