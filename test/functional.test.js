@@ -1026,7 +1026,8 @@ test('RFC 4566 Section 6 tests check the syntax of the attributes that RFC 7273 
   }
   for (const attribute of [`ts-refclk:ptp=IEEE1588-2008:${gmid}:37`, `ts-refclk:ptp=IEEE1588-2008:${gmid}:127`,
     `ts-refclk:ptp=IEEE1588-2002:${gmid}:_DFLT`, `ts-refclk:ptp=IEEE1588-2008:${gmid.toLowerCase()}`, 'ts-refclk:ptp=IEEE1588-2019:traceable',
-    'ts-refclk:ntp=203.0.113.10:123', 'ts-refclk:ntp=[2001:db8::1]', 'ts-refclk:ntp=ntp.example.com', 'ts-refclk:ntp=/traceable/',
+    'ts-refclk:ntp=203.0.113.10:123', 'ts-refclk:ntp=203.0.113.10:65535', 'ts-refclk:ntp=[2001:db8::1]', 'ts-refclk:ntp=[2001:db8::1]:123',
+    'ts-refclk:ntp=ntp.example.com', 'ts-refclk:ntp=/traceable/',
     'ts-refclk:localmac=7C-E9-D3-1B-9A-AF', 'ts-refclk:gpsx', 'ts-refclk:sundial=noon at the equator',
     'mediaclk:direct', 'mediaclk:direct=963214424 rate=1000/1001', 'mediaclk:id=src1 direct=0', 'mediaclk:id=src:c3JjMQ== sender',
     'mediaclk:IEEE1722=38-D6-6D-8E-D2-78-13-2F', 'mediaclk:sampled=at random']) {
@@ -1041,6 +1042,10 @@ test('RFC 4566 Section 6 tests check the syntax of the attributes that RFC 7273 
     const name = attribute.split(':')[0];
     t.same(messages(mediaLevel(attribute)).map(message => message.split(', which')[0]), [`Line ${lastLine}: For stream 1, attribute '${name}' is not an acceptable pattern`],
       `a=${attribute} is reported at media level`);
+  }
+  for (const attribute of ['ts-refclk:ntp=203.0.113.10:65536', 'ts-refclk:ntp=[2001:db8::1]:65536']) {
+    t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'ts-refclk' must have an NTP server port number in the range 0 to 65535 inclusive, ` +
+      'because a UDP port number is 16 bits, as per RFC 768.'], `a=${attribute} is reported at media level`);
   }
 
   const form = attribute => messages(mediaLevel(attribute))[0].match(/of the form '(.*)', as per/)[1];
@@ -1120,7 +1125,7 @@ test('RFC 4566 Section 6 tests check the level and syntax of the attributes that
   const lastLine = mediaLevel('x').split('\r\n').length - 1;
 
   for (const attribute of ['ssrc:0 cname:nmos@nmos.tv', 'ssrc:4294967295 cname:user@example.com', 'ssrc:1009 previous-ssrc:1008', 'ssrc:1009 recvonly',
-    'ssrc-group:DUP 1009 1010', 'ssrc-group:FID 11111 22222', 'ssrc-group:FEC']) {
+    'ssrc-group:DUP 1009 1010', 'ssrc-group:FID 11111 22222', 'ssrc-group:FEC', 'ssrc-group:DUP 0 4294967295']) {
     t.same(messages(mediaLevel(attribute)), [], `a=${attribute} is accepted at media level`);
   }
 
@@ -1136,6 +1141,13 @@ test('RFC 4566 Section 6 tests check the level and syntax of the attributes that
     t.same(messages(mediaLevel(attribute)).map(message => message.split(', which')[0]), [`Line ${lastLine}: For stream 1, attribute '${name}' is not an acceptable pattern`],
       `a=${attribute} is reported at media level`);
   }
+
+  t.same(messages(mediaLevel('ssrc:4294967296 cname:x')),
+    [`Line ${lastLine}: For stream 1, attribute 'ssrc' must have an SSRC identifier in the range 0 to 4294967295 inclusive, as per RFC 5576 Section 10.`],
+    'a=ssrc:4294967296 cname:x is reported at media level');
+  t.same(messages(mediaLevel('ssrc-group:DUP 1009 4294967296')),
+    [`Line ${lastLine}: For stream 1, attribute 'ssrc-group' must have SSRC identifiers in the range 0 to 4294967295 inclusive, as per RFC 5576 Section 10.`],
+    'a=ssrc-group:DUP 1009 4294967296 is reported at media level');
   t.end();
 });
 
@@ -1188,7 +1200,7 @@ test('RFC 4566 Section 6 tests check the level and syntax of the attribute that 
   const messages = variant => checkRFC4566(variant, cliDefaults).map(error => error.message);
   const lastLine = mediaLevel('x').split('\r\n').length - 1;
 
-  for (const attribute of ['rtcp:5005', 'rtcp:53020 IN IP4 126.16.64.4', 'rtcp:53020 IN IP6 2001:2345:6789:ABCD:EF01:2345:6789:ABCD']) {
+  for (const attribute of ['rtcp:5005', 'rtcp:65535', 'rtcp:53020 IN IP4 126.16.64.4', 'rtcp:53020 IN IP6 2001:2345:6789:ABCD:EF01:2345:6789:ABCD']) {
     t.same(messages(mediaLevel(attribute)), [], `a=${attribute} is accepted at media level`);
   }
 
@@ -1199,6 +1211,10 @@ test('RFC 4566 Section 6 tests check the level and syntax of the attribute that 
     'rtcp:53020  IN IP4 126.16.64.4', 'rtcp:53020 IN IP4 126.16.64.4 extra']) {
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'rtcp' is not an acceptable pattern, which must be of the form ` +
       '\'a=rtcp:<port>[ <network type> <address type> <connection address>]\', as per RFC 3605 Section 2.1.'], `a=${attribute} is reported at media level`);
+  }
+  for (const attribute of ['rtcp:65536', 'rtcp:65536 IN IP4 126.16.64.4']) {
+    t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'rtcp' must have a port number in the range 0 to 65535 inclusive, ` +
+      'because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1.'], `a=${attribute} is reported at media level`);
   }
   t.end();
 });
@@ -1235,7 +1251,8 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that VSF TR-10-
   const form = '\'a=hkep:<port> IN <address type> <unicast address> <node id> <port id>\', as per VSF TR-10-5:2026 Section 10.';
   const nodeId = 'db31de40-19ad-450a-afb9-f4105be7b564';
 
-  for (const attribute of [`hkep:9000 IN IP4 192.168.9.142 ${nodeId} 01-02-03-04-05`, `hkep:9001 IN IP6 2001:db8::1 ${nodeId.toUpperCase()} 0A-0b-0C-0d-0E`]) {
+  for (const attribute of [`hkep:9000 IN IP4 192.168.9.142 ${nodeId} 01-02-03-04-05`, `hkep:9001 IN IP6 2001:db8::1 ${nodeId.toUpperCase()} 0A-0b-0C-0d-0E`,
+    `hkep:65535 IN IP4 192.168.9.142 ${nodeId} 01-02-03-04-05`]) {
     t.same(messages(sessionLevel(attribute)), [], `a=${attribute} is accepted at session level`);
     t.same(messages(mediaLevel(attribute)), [], `a=${attribute} is accepted at media level`);
   }
@@ -1250,6 +1267,11 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that VSF TR-10-
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'hkep' is not an acceptable pattern, which must be of the form ${form}`],
       `a=${attribute} is reported at media level`);
   }
+  const port = 'must have a port number in the range 0 to 65535 inclusive, because a TCP port number is 16 bits, as per RFC 9293 Section 3.1.';
+  t.same(messages(sessionLevel(`hkep:65536 IN IP4 192.168.9.142 ${nodeId} 01-02-03-04-05`)), [`Line 5: Attribute 'hkep' ${port}`],
+    'a=hkep with port 65536 is reported at session level');
+  t.same(messages(mediaLevel(`hkep:65536 IN IP4 192.168.9.142 ${nodeId} 01-02-03-04-05`)), [`Line ${lastLine}: For stream 1, attribute 'hkep' ${port}`],
+    'a=hkep with port 65536 is reported at media level');
   t.end();
 });
 
@@ -1262,7 +1284,8 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that RFC 8285 d
   const form = '\'a=extmap:<value>[/<direction>] <URI>[ <extension attributes>]\', as per RFC 8285 Section 8.';
 
   for (const attribute of ['extmap:1 http://example.com/082005/ext.htm#ttime', 'extmap:2/sendrecv http://example.com/082005/ext.htm#xmeta short',
-    'extmap:4096/inactive urn:ietf:params:rtp-hdrext:toffset', 'extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid some attributes  here']) {
+    'extmap:4096/inactive urn:ietf:params:rtp-hdrext:toffset', 'extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid some attributes  here',
+    'extmap:256 urn:ietf:params:rtp-hdrext:toffset', 'extmap:4351 urn:ietf:params:rtp-hdrext:toffset']) {
     t.same(messages(sessionLevel(attribute)), [], `a=${attribute} is accepted at session level`);
     t.same(messages(mediaLevel(attribute)), [], `a=${attribute} is accepted at media level`);
   }
@@ -1274,6 +1297,12 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that RFC 8285 d
       `a=${attribute} is reported at session level`);
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'extmap' is not an acceptable pattern, which must be of the form ${form}`],
       `a=${attribute} is reported at media level`);
+  }
+  const id = 'must have a local identifier in the range 1 to 256 inclusive, or 4096 to 4351 inclusive in an offer, as per RFC 8285 Sections 4.3, 5 and 7.';
+  for (const attribute of ['extmap:0 urn:ietf:params:rtp-hdrext:toffset', 'extmap:257 urn:ietf:params:rtp-hdrext:toffset',
+    'extmap:4095/sendonly urn:ietf:params:rtp-hdrext:toffset', 'extmap:4352 urn:ietf:params:rtp-hdrext:toffset']) {
+    t.same(messages(sessionLevel(attribute)), [`Line 5: Attribute 'extmap' ${id}`], `a=${attribute} is reported at session level`);
+    t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'extmap' ${id}`], `a=${attribute} is reported at media level`);
   }
   t.end();
 });

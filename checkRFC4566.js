@@ -146,7 +146,8 @@ const mediaClockSource = [
 
 // The levels at which each attribute is permitted, as registered with IANA, and the
 // syntax of its value, or no value for a property attribute. A value that is not that
-// syntax but matches 'tolerated' is reported only with --should. Any other value is reported
+// syntax but matches 'tolerated' is reported only with --should. A value of that syntax that
+// is not valid for one of 'constraints' is reported with its message. Any other value is reported
 // with the first of 'forms' that it matches, or with 'form'.
 const attributes = {
   'cat': { usage: ['session'], value: valuePattern(nonWsString), form: 'a=cat:<category>', specification: 'RFC 4566 Section 6 and RFC 8866 Section 6.1' },
@@ -172,6 +173,9 @@ const attributes = {
   'fmtp': { usage: ['media'], value: valuePattern(`${token} ${byteString}`), form: 'a=fmtp:<format> <format specific parameters>', specification: 'RFC 4566 Section 6 and RFC 8866 Section 6.15',
     tolerated: { value: valuePattern(`${token} ?`), message: 'should not be empty, so it should be omitted when there are no format specific parameters, as per RFC 4566 Section 6 and RFC 8866 Section 6.15' } },
   'ts-refclk': { usage: ['session', 'media'], value: valuePattern(clockSource), form: 'a=ts-refclk:<clock source>', specification: 'RFC 7273 Section 4.8',
+    constraints: [
+      { valid: value => +(value.match(/^ntp=.*:(\d+)$/)?.[1] ?? 0) <= 65535, message: 'must have an NTP server port number in the range 0 to 65535 inclusive, because a UDP port number is 16 bits, as per RFC 768' }
+    ],
     forms: [
       { value: /^ptp=traceable$/, form: 'a=ts-refclk:ptp=<ptp version>:traceable', note: 'An example in the first published ST 2110-10 omits the PTP version' },
       { value: /^ptp=/, form: 'a=ts-refclk:ptp=<ptp version>:<ptp gmid>[:<ptp domain>]\' or \'a=ts-refclk:ptp=<ptp version>:traceable' }
@@ -182,25 +186,41 @@ const attributes = {
     ] },
   'group': { usage: ['session'], value: valuePattern(`${token}(?: ${token})*`), form: 'a=group:<semantics>[ <identification tag>]*', specification: 'RFC 5888 Section 5' },
   'mid': { usage: ['media'], value: valuePattern(token), form: 'a=mid:<identification tag>', specification: 'RFC 5888 Section 4' },
-  'ssrc': { usage: ['media'], value: valuePattern(`${zeroBasedInteger} ${token}(?::${byteString})?`), form: 'a=ssrc:<ssrc-id> <attribute>[:<value>]', specification: 'RFC 5576 Section 4.1' },
-  'ssrc-group': { usage: ['media'], value: valuePattern(`${token}(?: ${zeroBasedInteger})*`), form: 'a=ssrc-group:<semantics>[ <ssrc-id>]*', specification: 'RFC 5576 Section 4.2' },
+  'ssrc': { usage: ['media'], value: valuePattern(`${zeroBasedInteger} ${token}(?::${byteString})?`), form: 'a=ssrc:<ssrc-id> <attribute>[:<value>]', specification: 'RFC 5576 Section 4.1',
+    constraints: [
+      { valid: value => +value.split(' ')[0] <= 4294967295, message: 'must have an SSRC identifier in the range 0 to 4294967295 inclusive, as per RFC 5576 Section 10' }
+    ] },
+  'ssrc-group': { usage: ['media'], value: valuePattern(`${token}(?: ${zeroBasedInteger})*`), form: 'a=ssrc-group:<semantics>[ <ssrc-id>]*', specification: 'RFC 5576 Section 4.2',
+    constraints: [
+      { valid: value => value.split(' ').slice(1).every(id => +id <= 4294967295), message: 'must have SSRC identifiers in the range 0 to 4294967295 inclusive, as per RFC 5576 Section 10' }
+    ] },
   // Only the 'IN' network type and its address types are accepted, not any token as in the grammar of RFC 4570
   'source-filter': { usage: ['session', 'media'], value: valuePattern(String.raw` (?:incl|excl) IN (?:IP4|IP6|\*) ${nonWsString}(?: ${nonWsString})+`),
     form: 'a=source-filter: <filter-mode> <filter-spec>', specification: 'RFC 4570 Section 3' },
   // A space separates the port and the network type, as per RFC 3605 Verified erratum 1050
   // The connection address is not checked, except that it has no whitespace
   'rtcp': { usage: ['media'], value: valuePattern(String.raw`\d+(?: ${token} ${token} ${nonWsString})?`),
-    form: 'a=rtcp:<port>[ <network type> <address type> <connection address>]', specification: 'RFC 3605 Section 2.1' },
+    form: 'a=rtcp:<port>[ <network type> <address type> <connection address>]', specification: 'RFC 3605 Section 2.1',
+    constraints: [
+      { valid: value => +value.split(' ')[0] <= 65535, message: 'must have a port number in the range 0 to 65535 inclusive, because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1' }
+    ] },
   'duplication-delay': { usage: ['session', 'media'], value: valuePattern(String.raw`\d+(?: \d+)*`), form: 'a=duplication-delay:<period>[ <period>]*', specification: 'RFC 7197 Section 3' },
   // The extension name is an absolute URI, as per RFC 3986 Section 4.3, but only its scheme is checked
   'extmap': { usage: ['session', 'media'],
     value: valuePattern(String.raw`\d{1,5}(?:/(?:sendonly|recvonly|sendrecv|inactive))? [A-Za-z][-+.0-9A-Za-z]*:[^\x00-\x20\x7f]*(?: ${byteString})?`),
-    form: 'a=extmap:<value>[/<direction>] <URI>[ <extension attributes>]', specification: 'RFC 8285 Section 8' },
+    form: 'a=extmap:<value>[/<direction>] <URI>[ <extension attributes>]', specification: 'RFC 8285 Section 8',
+    constraints: [
+      { valid: value => { let id = parseInt(value); return (id >= 1 && id <= 256) || (id >= 4096 && id <= 4351); },
+        message: 'must have a local identifier in the range 1 to 256 inclusive, or 4096 to 4351 inclusive in an offer, as per RFC 8285 Sections 4.3, 5 and 7' }
+    ] },
   // Not registered with IANA, but permitted at session and media level, as per VSF TR-10-5:2026 Section 17
   // The unicast address is not checked, except that it has no whitespace
   'hkep': { usage: ['session', 'media'],
     value: valuePattern(String.raw`\d+ IN IP[46] ${nonWsString} [0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12} [0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){4}`),
-    form: 'a=hkep:<port> IN <address type> <unicast address> <node id> <port id>', specification: 'VSF TR-10-5:2026 Section 10' }
+    form: 'a=hkep:<port> IN <address type> <unicast address> <node id> <port id>', specification: 'VSF TR-10-5:2026 Section 10',
+    constraints: [
+      { valid: value => +value.split(' ')[0] <= 65535, message: 'must have a port number in the range 0 to 65535 inclusive, because a TCP port number is 16 bits, as per RFC 9293 Section 3.1' }
+    ] }
 };
 const attributePattern = /^a=([^:]*)(?::(.*))?$/;
 const attributeNamePattern = new RegExp(`^${token}$`);
@@ -214,8 +234,8 @@ const isAcceptableAttribute = line => {
   if (!Object.hasOwn(attributes, name)) {
     return true;
   }
-  let pattern = attributes[name].value;
-  return pattern ? value !== undefined && pattern.test(value) : value === undefined;
+  let { value: pattern, constraints = [] } = attributes[name];
+  return pattern ? value !== undefined && pattern.test(value) && constraints.every(c => c.valid(value)) : value === undefined;
 };
 
 // A media field is an acceptable pattern when it matches the grammar of RFC 4566 Section 5.14 and, for RTP, each of its
@@ -689,7 +709,12 @@ const test_60_2 = (sdp, params) => {
         }
         continue;
       }
-      let { form, forms = [], specification, tolerated } = attributes[name];
+      let { value: pattern, constraints = [], form, forms = [], specification, tolerated } = attributes[name];
+      let unmet = pattern && value !== undefined && pattern.test(value) && constraints.find(c => !c.valid(value));
+      if (unmet) {
+        errors.push(new LineError(x + 1, `${attribute} '${name}' ${unmet.message}.`));
+        continue;
+      }
       if (tolerated && value !== undefined && tolerated.value.test(value)) {
         if (params.should) {
           errors.push(new LineError(x + 1, `${attribute} '${name}' ${tolerated.message}.`));
