@@ -18,6 +18,8 @@ import { readSource } from '../nodeResults';
 
 const editor = (page: Page) => page.locator('.cm-content');
 const status = (page: Page) => page.getByTestId('status');
+// The error colour of the light theme
+const errorColor = 'rgb(211, 47, 47)';
 
 async function loadExample(page: Page, name: string) {
   await page.getByLabel('Load an example or test fixture').fill(name);
@@ -155,6 +157,8 @@ test('pasted SDP is checked without its line endings', async ({ page }) => {
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByTestId('error-count')).toHaveText('0 errors');
   await expect(page.getByTestId('endings-skipped')).toBeVisible();
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings unknown');
+  await expect(page.getByTestId('line-endings')).not.toHaveCSS('color', errorColor);
 });
 
 test('an example that cannot be fetched is reported, and not opened', async ({ page }) => {
@@ -179,11 +183,14 @@ test('an SDP file given by the url parameter is fetched and checked as soon as i
   await expect(status(page)).toContainText(remoteUrl);
   await expect(editor(page)).toContainText('m=video');
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (CRLF)');
+  await expect(page.getByTestId('line-endings')).not.toHaveCSS('color', errorColor);
   await expect(page.getByTestId('error-count')).toHaveText('0 errors');
   await expect(unreachable(page)).toHaveCount(0);
 });
 
-test('an SDP file given by the url parameter is checked with its own line endings', async ({ page }) => {
+test('an SDP file given by the url parameter is checked with its own line endings, which are shown in red', async ({
+  page,
+}) => {
   await page.route(remoteUrl, (route) =>
     route.fulfill({
       body: readSource('examples/st2110-20.sdp').replaceAll('\r\n', '\n'),
@@ -192,6 +199,7 @@ test('an SDP file given by the url parameter is checked with its own line ending
   );
   await openUrl(page, remoteUrl);
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
+  await expect(page.getByTestId('line-endings')).toHaveCSS('color', errorColor);
   await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
   await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
 });

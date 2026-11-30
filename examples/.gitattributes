@@ -1,3 +1,2 @@
-# by default SDP files should always be checked out with CRLF
-# this could be overridden for specific files by a later line
-*.sdp	text eol=crlf
+# Keep the line endings of the examples exactly as committed, which is CRLF, so that a download of one from GitHub has them too
+*.sdp -text
