@@ -183,6 +183,19 @@ test('an SDP file given by the url parameter is fetched and checked as soon as i
   await expect(unreachable(page)).toHaveCount(0);
 });
 
+test('an SDP file given by the url parameter is checked with its own line endings', async ({ page }) => {
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({
+      body: readSource('examples/st2110-20.sdp').replaceAll('\r\n', '\n'),
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }),
+  );
+  await openUrl(page, remoteUrl);
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
+  await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
+  await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
+});
+
 test('a url parameter that is a relative path is resolved against the page', async ({ page }) => {
   await openUrl(page, 'sdp/examples/st2110-20.sdp');
   await expect(status(page)).toContainText(new URL('sdp/examples/st2110-20.sdp', page.url()).href);
@@ -190,7 +203,7 @@ test('a url parameter that is a relative path is resolved against the page', asy
   await expect(page.getByTestId('error-count')).toHaveText('0 errors');
 });
 
-test('an SDP file that cannot be fetched from the url parameter is reported in a dialog that offers to download it', async ({
+test('an SDP file that cannot be fetched from the url parameter is reported in a dialog that offers to open it in a new tab', async ({
   page,
 }) => {
   await page.route(remoteUrl, (route) => route.abort('failed'));
@@ -198,14 +211,17 @@ test('an SDP file that cannot be fetched from the url parameter is reported in a
   await expect(unreachable(page)).toContainText("SDPoker couldn't retrieve the SDP file from:");
   await expect(unreachable(page).getByText(remoteUrl, { exact: true })).toBeVisible();
   await expect(unreachable(page)).toContainText(
-    'This may be due to browser security restrictions (CORS or mixed content).',
+    'This may be due to a network problem, or to browser security restrictions such as CORS, mixed content or local network access.',
   );
-  const download = unreachable(page).getByRole('link', { name: 'Download SDP file' });
-  await expect(download).toHaveAttribute('href', remoteUrl);
-  await expect(download).toHaveAttribute('target', '_blank');
-  await expect(download).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(download).not.toHaveAttribute('download');
-  const [popup] = await Promise.all([page.waitForEvent('popup'), download.click()]);
+  const newTab = unreachable(page).getByRole('link', { name: 'Open in new tab' });
+  await expect(newTab).toHaveAttribute('href', remoteUrl);
+  await expect(newTab).toHaveAttribute('target', '_blank');
+  await expect(newTab).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(newTab).not.toHaveAttribute('download');
+  await expect(unreachable(page)).toContainText(
+    'Save the SDP file from the new tab, then use Open SDP file to check it in SDPoker.',
+  );
+  const [popup] = await Promise.all([page.waitForEvent('popup'), newTab.click()]);
   await popup.close();
   await expect(unreachable(page)).toBeVisible();
 
@@ -238,7 +254,7 @@ test('an HTTP error with no reason phrase, as in HTTP/2, is reported with the st
   await expect(unreachable(page)).toContainText('This is because the server responded 404.');
 });
 
-test('the dialog for an SDP file that cannot be fetched opens the file picker, and a cancelled picker keeps the open SDP', async ({
+test('the dialog for an SDP file that cannot be fetched opens the file picker, and a cancelled picker opens nothing', async ({
   page,
 }) => {
   await page.route(remoteUrl, (route) => route.abort('failed'));

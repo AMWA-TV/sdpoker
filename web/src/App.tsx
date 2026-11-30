@@ -216,7 +216,8 @@ export default function App() {
     loadLatest(
       url,
       fetchText(url).then((text) => openOriginal('url', url, text)),
-      // A failed fetch, as opposed to an error response, can be due to CORS or mixed content, which browsers do not distinguish
+      // A failed fetch, as opposed to an error response, can be due to the network or to browser security restrictions,
+      // which browsers do not distinguish
       (e) => setUnreachable({ url, reason: e instanceof TypeError ? undefined : e.message, open: true }),
     );
   };
@@ -344,7 +345,7 @@ export default function App() {
               <DialogContentText>
                 {unreachable?.reason
                   ? `This is because ${unreachable.reason}.`
-                  : 'This may be due to browser security restrictions (CORS or mixed content).'}
+                  : 'This may be due to a network problem, or to browser security restrictions such as CORS, mixed content or local network access.'}
               </DialogContentText>
               <Stack spacing={2} sx={{ mt: 3, alignItems: 'flex-start' }}>
                 <Box>
@@ -355,10 +356,10 @@ export default function App() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Download SDP file
+                    Open in new tab
                   </Button>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    Download the file, then use Open SDP file to load it into SDPoker.
+                    Save the SDP file from the new tab, then use Open SDP file to check it in SDPoker.
                   </Typography>
                 </Box>
                 {/* The file picker opens in the click, because browsers block one opened later */}
