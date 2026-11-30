@@ -170,7 +170,9 @@ let params = {
 
 The `web` directory is a browser application that runs the same checks as the command line tool. SDP can be pasted, typed, opened from a local file, or loaded from the SDP files in `examples` and `test/fixtures`. The checks run in the browser, and the SDP is not uploaded. The GitHub Actions workflow `.github/workflows/pages.yml` publishes the application with GitHub Pages when the `master` branch changes, and when the workflow is run manually, from any branch that the repository's `github-pages` environment allows.
 
-The line-ending check is available only for an unmodified file or example, because pasted, typed or edited SDP does not keep its original line endings.
+To check an SDP file on a web server, add its URL, encoded, as the `url` query parameter, for example [`https://amwa-tv.github.io/sdpoker/?url=https%3A%2F%2Fraw.githubusercontent.com%2FAMWA-TV%2Fsdpoker%2Fmaster%2Fexamples%2Fst2110-20.sdp`](https://amwa-tv.github.io/sdpoker/?url=https%3A%2F%2Fraw.githubusercontent.com%2FAMWA-TV%2Fsdpoker%2Fmaster%2Fexamples%2Fst2110-20.sdp). The browser fetches the SDP file when the page loads, so a server on another origin has to allow it with CORS, and a browser blocks an `http` URL from an `https` page. A relative URL is resolved against the page, so [`https://amwa-tv.github.io/sdpoker/?url=sdp/examples/st2110-20.sdp`](https://amwa-tv.github.io/sdpoker/?url=sdp/examples/st2110-20.sdp) opens the same example from the application's own copy. When the SDP file cannot be fetched, the application offers to open the URL in a new tab, so that the file can be downloaded and then opened with Open SDP file.
+
+The line-ending check is available only for an unmodified file, example or fetched SDP file, because pasted, typed or edited SDP does not keep its original line endings.
 
 To develop the application, install Node.js and run:
 

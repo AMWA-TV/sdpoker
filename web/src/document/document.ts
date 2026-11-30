@@ -15,14 +15,14 @@
 
 import type { ValidationOptions } from '../validation/types';
 
-export type InputSource = 'paste' | 'file' | 'example' | 'manual';
+export type InputSource = 'paste' | 'file' | 'example' | 'url' | 'manual';
 
 export interface SDPDocument {
   source: InputSource;
   name?: string;
   // Repository path of an example or test fixture
   path?: string;
-  // The file or example as read, before the editor normalises its line endings
+  // The file, example or fetched SDP as read, before the editor normalises its line endings
   originalText?: string;
   editorText: string;
   modified: boolean;
@@ -30,7 +30,12 @@ export interface SDPDocument {
 
 export const emptyDocument: SDPDocument = { source: 'manual', editorText: '', modified: false };
 
-export function openOriginal(source: 'file' | 'example', name: string, text: string, path?: string): SDPDocument {
+export function openOriginal(
+  source: 'file' | 'example' | 'url',
+  name: string,
+  text: string,
+  path?: string,
+): SDPDocument {
   return { source, name, path, originalText: text, editorText: text, modified: false };
 }
 
@@ -47,7 +52,7 @@ export function reset(document: SDPDocument): SDPDocument {
     : document;
 }
 
-// The original line endings are known only for an unmodified file or example
+// The original line endings are known only for an unmodified file, example or fetched SDP
 export function lineEndingsAvailable(document: SDPDocument): boolean {
   return document.originalText !== undefined && !document.modified;
 }
