@@ -1180,6 +1180,11 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that RFC 4570 d
       `a=${attribute} is reported at media level`);
     t.same(messages(checkRFC4570, variant), [], `a=${attribute} is not also reported by the RFC 4570 tests`);
   }
+  for (const attribute of ['source-filter:incl IN IP4 232.80.177.113 172.29.80.65', 'source-filter:  incl IN IP4 232.80.177.113 172.29.80.65',
+    'source-filter: incl\tIN IP4 232.80.177.113 172.29.80.65', 'source-filter: incl IN IP4 232.80.177.113 172.29.80.65 ']) {
+    t.same(runAllChecks(mediaLevel(attribute)).map(error => error.message), [`Line 7: For stream 1, attribute 'source-filter' is not an acceptable pattern, ${form}`],
+      `a=${attribute} still filters the source-specific multicast destination address`);
+  }
   t.end();
 });
 
@@ -1395,12 +1400,43 @@ test('RFC 4566 Section 5.14 tests report a media field that is not an acceptable
   t.same(messages(replace(raw, 'm=video 27346', 'm=video 65536'), { ...cliDefaults, skipST2110: true }), [port], 'a port that is not 16 bits is reported without the ST 2110 tests');
   t.same(messages(replace(raw, 'm=video 27346', 'm=video 65536/2')), [port], 'a port with a number of ports that is not 16 bits is reported once');
   t.same(messages(replace(raw, 'm=video 27346', 'm=video 65535'), { ...cliDefaults, skipST2110: true }), [], 'the largest port is accepted');
-  t.same(messages(replace(raw, 'm=video 27346 RTP/AVP', 'm=video  27346\tRTP/SAVP')), [`Line ${mLine}: For stream 1, the transport protocol shall be 'RTP/AVP', as per ST 2110-10 Section 6.2.`],
-    'a media field with other whitespace between its subfields is an acceptable pattern');
+  t.same(messages(replace(raw, 'm=video 27346 RTP/AVP', 'm=video  27346\tRTP/SAVP')), [
+    `Line ${mLine}: Media field ('m=') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.`,
+    `Line ${mLine}: For stream 1, the transport protocol shall be 'RTP/AVP', as per ST 2110-10 Section 6.2.`
+  ], 'a media field with other whitespace between its subfields is reported, and still checked by the other tests');
   const text = replace(raw, 'm=video', 'm=text');
   t.same(messages(text), [`Line ${mLine}: Media field ('m=') is not an acceptable pattern, which shall be of the form 'm=<media> <port> RTP/AVP <payload type>', as per ST 2110-10 Section 6.2.`],
     'a media field that is an acceptable pattern for RFC 4566 but not for ST 2110 is reported by the ST 2110 tests');
   t.same(messages(text, { ...cliDefaults, skipST2110: true }), [], 'a media type other than audio, video or application is an acceptable pattern for RFC 4566');
+  t.end();
+});
+
+test('RFC 4566 Section 5 tests report fields whose subfields are not separated by a single space', t => {
+  const sdp = readFixture('valid/st2110-20.sdp');
+  const messages = variant => runAllChecks(variant).map(error => error.message);
+  const lineOf = type => sdp.split('\r\n').findIndex(line => line.startsWith(`${type}=`)) + 1;
+  for (const [name, type, from, to] of [
+    ['Origin field', 'o', '1543226715 IN IP4', '1543226715  IN\tIP4'],
+    ['Origin field', 'o', '172.29.80.65\r\n', '172.29.80.65 \r\n'],
+    ['Connection data field', 'c', 'c=IN IP4', 'c=IN  IP4'],
+    ['Connection data field', 'c', '/32\r\n', '/32 \r\n'],
+    ['Timing field', 't', 't=0 0', 't=0\t0'],
+    ['Timing field', 't', 't=0 0\r\n', 't=0 0 \r\n'],
+    ['Media field', 'm', 'm=video 27346 RTP/AVP', 'm=video  27346 RTP/AVP'],
+    ['Media field', 'm', 'RTP/AVP 97\r\n', 'RTP/AVP 97\t\r\n']
+  ]) {
+    t.same(messages(replace(sdp, from, to)), [`Line ${lineOf(type)}: ${name} ('${type}=') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.`],
+      `${name} ${JSON.stringify(to)} is reported once`);
+  }
+  t.end();
+});
+
+test('RFC 4566 Section 5.1 tests report a version field that is not \'v=0\'', t => {
+  const sdp = readFixture('valid/st2110-20.sdp');
+  for (const version of ['v=0 ', 'v=01', 'v=1']) {
+    t.same(runAllChecks(replace(sdp, 'v=0\r\n', `${version}\r\n`)).map(error => error.message),
+      ['Line 1: The first line must be \'v=0\', as per RFC 4566 Section 5.1.'], `${JSON.stringify(version)} is reported`);
+  }
   t.end();
 });
 
@@ -1591,14 +1627,23 @@ test('a direct-referenced media clock with no offset or a non-zero offset is rep
   const citation = 'when the media clock is directly referenced, as per ST 2110-10 Section 7.4 [also ST 2110-10:2022 Sections 7.3 and 8.3].';
   const messages = (mediaclk, refclk) => checkST2110(replace(replace(sdp, /a=mediaclk:direct=0[^\r\n]*/, `a=mediaclk:${mediaclk}`), /a=ts-refclk:[^\r\n]*/, `a=ts-refclk:${refclk}`), cliDefaults)
     .map(error => error.message).filter(m => m.includes(citation));
-  const missing = `Line 5: For stream 1, the 'mediaclk' attribute shall include a zero offset ${citation}`;
-  const nonZero = `Line 5: For stream 1, the 'mediaclk' attribute shall have a zero offset, but has '5', ${citation}`;
+  const mediaclkLine = sdp.split('\r\n').findIndex(line => line.startsWith('a=mediaclk:')) + 1;
+  const missing = `Line ${mediaclkLine}: For stream 1, the 'mediaclk' attribute shall include a zero offset ${citation}`;
+  const nonZero = `Line ${mediaclkLine}: For stream 1, the 'mediaclk' attribute shall have a zero offset, but has '5', ${citation}`;
   for (const refclk of ['ptp=IEEE1588-2008:39-A7-94-FF-FE-07-CB-D0:37', 'ptp=IEEE1588-2002:39-A7-94-FF-FE-07-CB-D0:37', 'localmac=7C-E9-D3-1B-9A-AF']) {
     t.same(messages('direct', refclk), [missing], `no offset is reported with ${refclk}`);
     t.same(messages('direct=5', refclk), [nonZero], `a non-zero offset is reported with ${refclk}`);
     t.same(messages('direct=0', refclk), [], `a zero offset is accepted with ${refclk}`);
   }
   t.same(messages('id=src1 direct=5', 'localmac=7C-E9-D3-1B-9A-AF'), [nonZero], 'a non-zero offset is reported after a media clock identifier');
+  t.same(checkST2110(replace(sdp, 't=0 0\r\n', 't=0 0\r\na=mediaclk:direct\r\n'), cliDefaults).map(error => error.message).filter(m => m.includes(citation)), [],
+    'a session-level media clock is not checked, because every stream has a media-level one');
+  const twoStreams = readFixture('valid/st2110-22.sdp').split('\r\n');
+  const secondLine = twoStreams.findLastIndex(line => line.startsWith('a=mediaclk:'));
+  twoStreams[secondLine] = 'a=mediaclk:direct=5';
+  t.same(checkST2110(twoStreams.join('\r\n'), cliDefaults).map(error => error.message).filter(m => m.includes(citation)),
+    [`Line ${secondLine + 1}: For stream 2, the 'mediaclk' attribute shall have a zero offset, but has '5', ${citation}`],
+    'a non-zero offset in the second stream is reported with its line and stream');
   t.end();
 });
 

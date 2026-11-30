@@ -19,8 +19,7 @@ const { isAcceptableAttribute, isAcceptableMedia, extractStreams, rtpmapPattern,
 
 const mediaclkPattern = /[\r\n]a=mediaclk/;
 const mediaclkTypePattern = /^a=mediaclk:(?:id=\S*\s+)?([^\s=]+)/;
-const mediaclkDirectPattern = /[\r\n]a=mediaclk:(?:id=\S*\s+)?direct=(\d+)/g;
-const mediaclkNoOffsetPattern = /[\r\n]a=mediaclk:(?:id=\S*\s+)?direct(\s|$)/;
+const mediaclkDirectPattern = /^a=mediaclk:(?:id=\S*\s+)?direct(?:=(\d+))?(?:\s|$)/;
 const tsrefclkPattern = /[\r\n]a=ts-refclk/;
 const ptpPattern = /^(?:traceable|([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){7})(?::(.+))?)$/;
 const ptpVersions = ['IEEE1588-2002', 'IEEE1588-2008', 'IEEE802.1AS-2011'];
@@ -42,11 +41,12 @@ const frameRatePattern = /^([1-9]\d*)(?:\/([1-9]\d*))?$/;
 const parPattern = /^([1-9]\d*):([1-9]\d*)$/;
 const rtpmapSound = /a=rtpmap:(\d+)\s+(L16|L24)\/([1-9]\d*)\/([1-9]\d*)/;
 const rtpmapAM824 = /^a=rtpmap:(\d+)\s+(AM824)\/([1-9]\d*)\/([1-9]\d*)$/;
-const cPattern = /^c=IN\s+(IP[46])\s+([^\s/]+)(\/\d+)?(\/[1-9]\d*)?$/;
+const cPattern = /^c=IN\s+(IP[46])\s+([^\s/]+)(\/\d+)?(\/[1-9]\d*)?\s*$/;
 const multiPattern = /^(((22[4-9]|23[0-9])(\.(\d\d?\d?)){3})|(ff[0-7][123458e]:[0-9a-f:.]*))$/i;
 // Source-specific multicast addresses are 232/8 and FF3x::/32, as per RFC 4607 Section 1
 const ssmPattern = /^((232(\.(\d\d?\d?)){3})|(ff3[0-9a-f]:(0{1,4})?:[0-9a-f:.]*))$/i;
-const sourceFilterPattern = /^a=source-filter:\s(incl|excl)\sIN\s(IP4|IP6|\*)\s(\S+)(?:\s(\S+))+$/;
+// Like the patterns of the fields, this accepts any whitespace, which RFC 4566 Section 6 Test 2 reports
+const sourceFilterPattern = /^a=source-filter:\s*(incl|excl)\s+IN\s+(IP4|IP6|\*)\s+(\S+)(?:\s+(\S+))+\s*$/;
 const ptimePattern = /^a=ptime:(\d+(?:\.\d+)?)$/;
 const audioPattern = /audio\s+(\d+)(\/\d+)?\s+(RTP\/S?AVP)\s+(\d+)/;
 const mediaPattern = /(audio|video|application)\s+(\d+)(\/\d+)?\s+(RTP\/S?AVP)\s+(\d+)/;
@@ -148,18 +148,25 @@ a=mid:SECONDARY
 
 // ST 2110-10 Section 7.4 Test 1 - Where attribute 'mediaclk' uses the direct reference, the offset is included and is zero
 // [also ST 2110-10:2022 Sections 7.3 and 8.3]
+// A session-level 'mediaclk' attribute is not checked, because every stream has a media-level one that overrides it,
+// as per ST 2110-10:2022 Section 8.3 and RFC 7273 Section 5
 const test_10_74_1 = (sdp, params) => {
   let errors = [];
-  let streams = sdp.split(/[\r\n]m=/).slice(1);
-  let mediaLines = splitLines(sdp).flatMap((line, x) => line.startsWith('m=') ? [x + 1] : []);
-  for (let s = 0; s < streams.length; s++) {
-    if (mediaclkNoOffsetPattern.test(streams[s])) {
-      errors.push(new LineError(mediaLines[s], `For stream ${s + 1}, the 'mediaclk' attribute shall include a zero offset when the media clock is directly referenced, as per ST 2110-10 Section 7.4 [also ST 2110-10:2022 Sections 7.3 and 8.3].`));
+  let lines = splitLines(sdp);
+  let streamCount = 0;
+  for (let x = 0; x < lines.length; x++) {
+    if (lines[x].startsWith('m=')) {
+      streamCount++;
+      continue;
     }
-    for (let offsetMatch of streams[s].matchAll(mediaclkDirectPattern)) {
-      if (+offsetMatch[1] !== 0) {
-        errors.push(new LineError(mediaLines[s], `For stream ${s + 1}, the 'mediaclk' attribute shall have a zero offset, but has '${offsetMatch[1]}', when the media clock is directly referenced, as per ST 2110-10 Section 7.4 [also ST 2110-10:2022 Sections 7.3 and 8.3].`));
-      }
+    let directMatch = streamCount && lines[x].match(mediaclkDirectPattern);
+    if (!directMatch) {
+      continue;
+    }
+    if (directMatch[1] === undefined) {
+      errors.push(new LineError(x + 1, `For stream ${streamCount}, the 'mediaclk' attribute shall include a zero offset when the media clock is directly referenced, as per ST 2110-10 Section 7.4 [also ST 2110-10:2022 Sections 7.3 and 8.3].`));
+    } else if (+directMatch[1] !== 0) {
+      errors.push(new LineError(x + 1, `For stream ${streamCount}, the 'mediaclk' attribute shall have a zero offset, but has '${directMatch[1]}', when the media clock is directly referenced, as per ST 2110-10 Section 7.4 [also ST 2110-10:2022 Sections 7.3 and 8.3].`));
     }
   }
   if (params.verbose && errors.length == 0) {

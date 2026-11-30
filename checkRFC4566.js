@@ -75,12 +75,18 @@ for (const rows of Object.values(followedBy)) {
     }
   }
 }
-// The patterns of the fields accept any whitespace between subfields, where the grammar of RFC 4566 Section 9 has a
-// single space, so that the other tests can still read a field with extra whitespace
-const oPattern = /^o=(\S+)\s+(\d+)\s+(\d+)\s+IN\s+(IP[46])\s+(\S+)$/;
-const cPattern = /^c=IN\s+(IP[46])\s+([^\s/]+)(\/\d+)?(\/[1-9]\d*)?$/;
+// The patterns of the fields accept any whitespace between subfields and at the end, where the grammar of RFC 4566
+// Section 9 has a single space between subfields, so that the other tests can still read a field with extra whitespace.
+// The tests of each field's pattern report the extra whitespace.
+const hasOtherWhitespace = line => /\s\s|[^\S ]|\s$/.test(line);
+const oPattern = /^o=(\S+)\s+(\d+)\s+(\d+)\s+IN\s+(IP[46])\s+(\S+)\s*$/;
+const cPattern = /^c=IN\s+(IP[46])\s+([^\s/]+)(\/\d+)?(\/[1-9]\d*)?\s*$/;
+const tPattern = /^t=(0|[1-9]\d{9,})\s+(0|[1-9]\d{9,})\s*$/;
+
+// The grammar of the bandwidth field has no whitespace, and only the test of its pattern reads it,
+// so its pattern accepts no whitespace.
 const bPattern = /^b=[^\s:]+:\d+$/;
-const tPattern = /^t=(0|[1-9]\d{9,})\s+(0|[1-9]\d{9,})$/;
+
 const ip4Pattern = /^([1-9]\d?\d?)\.(\d\d?\d?)\.(\d\d?\d?)\.(\d\d?\d?)$/;
 // IP6-address = hexpart [ ":" IP4-address ], as per RFC 4566 Section 9
 const ip6Pattern = /^([0-9a-f]{1,4}(:[0-9a-f]{1,4})*|([0-9a-f]{1,4}(:[0-9a-f]{1,4})*)?::([0-9a-f]{1,4}(:[0-9a-f]{1,4})*)?)(:\d{1,3}(\.\d{1,3}){3})?$/i;
@@ -105,8 +111,8 @@ const languageTag = '[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*';
 const valuePattern = value => new RegExp(`^(?:${value})$`);
 // A non-zero decimal number, which unlike non-zero-int-or-real can have leading or trailing zeros
 const paddedNonZeroDecimal = valuePattern(String.raw`(?=.*[1-9])\d+(?:\.\d+)?`);
-// Like the other field patterns, this accepts any whitespace between subfields
-const mPattern = new RegExp(String.raw`^m=(${token})\s+(\d+)(?:/${integer})?\s+(${token}(?:/${token})*)((?:\s+${token})+)$`);
+// Like the other field patterns, this accepts any whitespace between subfields and at the end
+const mPattern = new RegExp(String.raw`^m=(${token})\s+(\d+)(?:/${integer})?\s+(${token}(?:/${token})*)((?:\s+${token})+)\s*$`);
 // The transport protocols in the IANA registry of SDP 'proto' values that use RTP, as per
 // https://www.iana.org/assignments/sdp-parameters/sdp-parameters.xhtml#sdp-parameters-2
 // Their formats are RTP payload type numbers, which have no leading zeros, as per the payload-type rule
@@ -444,7 +450,8 @@ const test_50_6 = (lines, params) => {
 const test_51_1 = (lines, params) => {
   let errors = [];
   let first = Math.max(lines.findIndex(line => line !== ''), 0);
-  if (!lines[first].startsWith('v=0')) {
+  // The grammar of RFC 4566 Section 9 is proto-version = %x76 "=" 1*DIGIT CRLF, and this memo describes version 0
+  if (lines[first] !== 'v=0') {
     errors.push(new LineError(first + 1, 'The first line must be \'v=0\', as per RFC 4566 Section 5.1.'));
   }
   if (params.verbose && errors.length == 0) {
@@ -463,6 +470,9 @@ const test_52_1 = (sdp, params) => {
       if (!oMatch) {
         errors.push(new LineError(x + 1, 'Origin field (\'o=\') is not an acceptable pattern, as per RFC 4566 Section 5.2.'));
         continue;
+      }
+      if (hasOtherWhitespace(lines[x])) {
+        errors.push(new LineError(x + 1, 'Origin field (\'o=\') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.'));
       }
       if (addressTypeMismatch(oMatch[4], oMatch[5])) {
         errors.push(new LineError(x + 1, `Origin field ('o=') address '${oMatch[5]}' must be ${addressTypeName[oMatch[4]]} to match address type '${oMatch[4]}', as per RFC 4566 Section 5.2.`));
@@ -553,6 +563,9 @@ const test_57_2 = (sdp, params) => {
       if (!cMatch) {
         errors.push(new LineError(x + 1, 'Connection data field (\'c=\') is not an acceptable pattern, as per RFC 4566 Section 5.7.'));
         continue;
+      }
+      if (hasOtherWhitespace(lines[x])) {
+        errors.push(new LineError(x + 1, 'Connection data field (\'c=\') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.'));
       }
       if (addressTypeMismatch(cMatch[1], cMatch[2])) {
         errors.push(new LineError(x + 1, `Connection data field ('c=') address '${cMatch[2]}' must be ${addressTypeName[cMatch[1]]} to match address type '${cMatch[1]}', as per RFC 4566 Section 5.7.`));
@@ -647,6 +660,8 @@ const test_59_1 = (sdp, params) => {
   for ( let x = 0 ; x < lines.length ; x++ ) {
     if (lines[x].startsWith('t=') && !tPattern.test(lines[x])) {
       errors.push(new LineError(x + 1, 'Timing field (\'t=\') is not an acceptable pattern, as per RFC 4566 Section 5.9.'));
+    } else if (lines[x].startsWith('t=') && hasOtherWhitespace(lines[x])) {
+      errors.push(new LineError(x + 1, 'Timing field (\'t=\') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.'));
     }
   }
   if (params.verbose && errors.length == 0) {
@@ -664,6 +679,9 @@ const test_514_1 = (sdp, params) => {
     if (!mMatch) {
       errors.push(new LineError(stream.line, 'Media field (\'m=\') is not an acceptable pattern, which must be of the form \'m=<media> <port>[/<number of ports>] <proto> <fmt> ...\', as per RFC 4566 Section 5.14.'));
       continue;
+    }
+    if (hasOtherWhitespace(lines[stream.line - 1])) {
+      errors.push(new LineError(stream.line, 'Media field (\'m=\') must separate its subfields with a single space, and have no other whitespace, as per RFC 4566 Section 5.'));
     }
     if (+mMatch[2] > 65535) {
       errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, port '${mMatch[2]}' must be in the range 0 to 65535 inclusive, because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1.`));
