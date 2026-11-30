@@ -193,6 +193,9 @@ const attributes = {
       { value: /^ptp=/, form: 'a=ts-refclk:ptp=<ptp version>:<ptp gmid>[:<ptp domain>]\' or \'a=ts-refclk:ptp=<ptp version>:traceable' }
     ] },
   'mediaclk': { usage: ['session', 'media'], value: valuePattern(`(?:id=(?:src:)?${base64} )?(?:${mediaClockSource})`), form: 'a=mediaclk:[id=<media clock identifier> ]<media clock source>', specification: 'RFC 7273 Section 5.4',
+    constraints: [
+      { valid: value => !/^id=(?:src:)? /.test(value), message: 'must not have an empty media clock identifier, because a media clock identifier must uniquely identify a single media clock source, as per RFC 7273 Section 5.3' }
+    ],
     forms: [
       { value: /^(?:id=\S* +)?direct(?:[= ]|$)/, form: 'a=mediaclk:[id=<media clock identifier> ]direct[=<offset>][ rate=<numerator>/<denominator>]' }
     ] },

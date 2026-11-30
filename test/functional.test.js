@@ -1047,6 +1047,10 @@ test('RFC 4566 Section 6 tests check the syntax of the attributes that RFC 7273 
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'ts-refclk' must have an NTP server port number in the range 0 to 65535 inclusive, ` +
       'because a UDP port number is 16 bits, as per RFC 768.'], `a=${attribute} is reported at media level`);
   }
+  for (const attribute of ['mediaclk:id= sender', 'mediaclk:id=src: direct=0']) {
+    t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'mediaclk' must not have an empty media clock identifier, ` +
+      'because a media clock identifier must uniquely identify a single media clock source, as per RFC 7273 Section 5.3.'], `a=${attribute} is reported at media level`);
+  }
 
   const form = attribute => messages(mediaLevel(attribute))[0].match(/of the form '(.*)', as per/)[1];
   const directForm = 'a=mediaclk:[id=<media clock identifier> ]direct[=<offset>][ rate=<numerator>/<denominator>]';
@@ -1598,12 +1602,14 @@ test('a direct-referenced media clock must match the RFC 7273 grammar', t => {
 });
 
 test('a media clock identifier is reported once with --should, and is not taken as the media clock reference', t => {
-  const sdp = replace(readFixture('valid/st2110-20.sdp'), /a=mediaclk:direct=0[^\r\n]*/, 'a=mediaclk:id=src1 direct=0');
-  const messages = params => checkST2110(sdp, { ...cliDefaults, ...params }).map(error => error.message).filter(m => m.includes('\'mediaclk\''));
-  t.same(messages({}), [], 'a=mediaclk:id=src1 direct=0 is accepted');
-  t.same(messages({ should: true }),
-    ['Line 11: For stream 1, attribute \'mediaclk\' should not have a media clock identifier (\'id=\'), which RFC 7273 Section 5.4 allows but receivers might not support.'],
-    'with --should, a=mediaclk:id=src1 direct=0 is reported only for its identifier');
+  for (const mediaclk of ['a=mediaclk:id=src1 direct=0', 'a=mediaclk:id= direct=0']) {
+    const sdp = replace(readFixture('valid/st2110-20.sdp'), /a=mediaclk:direct=0[^\r\n]*/, mediaclk);
+    const messages = params => checkST2110(sdp, { ...cliDefaults, ...params }).map(error => error.message).filter(m => m.includes('\'mediaclk\''));
+    t.same(messages({}), [], `${mediaclk} is accepted`);
+    t.same(messages({ should: true }),
+      ['Line 11: For stream 1, attribute \'mediaclk\' should not have a media clock identifier (\'id=\'), which RFC 7273 Section 5.4 allows but receivers might not support.'],
+      `with --should, ${mediaclk} is reported only for its identifier`);
+  }
   t.end();
 });
 

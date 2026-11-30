@@ -18,9 +18,9 @@ const { splitLines, LineError } = require('./lines.js');
 const { isAcceptableAttribute, isAcceptableMedia, extractStreams, rtpmapPattern, fmtpElement, fmtpSeparator } = require('./checkRFC4566.js');
 
 const mediaclkPattern = /[\r\n]a=mediaclk/;
-const mediaclkTypePattern = /^a=mediaclk:(?:id=\S+\s+)?([^\s=]+)/;
-const mediaclkDirectPattern = /[\r\n]a=mediaclk:(?:id=\S+\s+)?direct=(\d+)/g;
-const mediaclkNoOffsetPattern = /[\r\n]a=mediaclk:(?:id=\S+\s+)?direct(\s|$)/;
+const mediaclkTypePattern = /^a=mediaclk:(?:id=\S*\s+)?([^\s=]+)/;
+const mediaclkDirectPattern = /[\r\n]a=mediaclk:(?:id=\S*\s+)?direct=(\d+)/g;
+const mediaclkNoOffsetPattern = /[\r\n]a=mediaclk:(?:id=\S*\s+)?direct(\s|$)/;
 const tsrefclkPattern = /[\r\n]a=ts-refclk/;
 const ptpPattern = /^(?:traceable|([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){7})(?::(.+))?)$/;
 const ptpVersions = ['IEEE1588-2002', 'IEEE1588-2008', 'IEEE802.1AS-2011'];
