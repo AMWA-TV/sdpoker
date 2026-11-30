@@ -144,6 +144,18 @@ const mediaClockSource = [
   extension('id|sender|direct|IEEE1722')
 ].join('|');
 
+// Whether a URI is absolute. The URL parser follows the WHATWG URL Standard, which calls a URI of any
+// scheme, such as 'urn', a URL. With no base URL, it accepts only an absolute URI, though it is more
+// lenient than RFC 3986.
+const isAbsoluteUri = uri => {
+  try {
+    new URL(uri);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // The levels at which each attribute is permitted, as registered with IANA, and the
 // syntax of its value, or no value for a property attribute. A value that is not that
 // syntax but matches 'tolerated' is reported only with --should. A value of that syntax that
@@ -205,13 +217,13 @@ const attributes = {
       { valid: value => +value.split(' ')[0] <= 65535, message: 'must have a port number in the range 0 to 65535 inclusive, because a UDP or TCP port number is 16 bits, as per RFC 768 and RFC 9293 Section 3.1' }
     ] },
   'duplication-delay': { usage: ['session', 'media'], value: valuePattern(String.raw`\d+(?: \d+)*`), form: 'a=duplication-delay:<period>[ <period>]*', specification: 'RFC 7197 Section 3' },
-  // The extension name is an absolute URI, as per RFC 3986 Section 4.3, but only its scheme is checked
   'extmap': { usage: ['session', 'media'],
-    value: valuePattern(String.raw`\d{1,5}(?:/(?:sendonly|recvonly|sendrecv|inactive))? [A-Za-z][-+.0-9A-Za-z]*:[^\x00-\x20\x7f]*(?: ${byteString})?`),
+    value: valuePattern(String.raw`\d{1,5}(?:/(?:sendonly|recvonly|sendrecv|inactive))? ${nonWsString}(?: ${byteString})?`),
     form: 'a=extmap:<value>[/<direction>] <URI>[ <extension attributes>]', specification: 'RFC 8285 Section 8',
     constraints: [
       { valid: value => { let id = parseInt(value); return (id >= 1 && id <= 256) || (id >= 4096 && id <= 4351); },
-        message: 'must have a local identifier in the range 1 to 256 inclusive, or 4096 to 4351 inclusive in an offer, as per RFC 8285 Sections 4.3, 5 and 7' }
+        message: 'must have a local identifier in the range 1 to 256 inclusive, or 4096 to 4351 inclusive in an offer, as per RFC 8285 Sections 4.3, 5 and 7' },
+      { valid: value => isAbsoluteUri(value.split(' ')[1]), message: 'must have an extension name that is an absolute URI, as per RFC 8285 Section 5' }
     ] },
   // Not registered with IANA, but permitted at session and media level, as per VSF TR-10-5:2026 Section 17
   // The unicast address is not checked, except that it has no whitespace

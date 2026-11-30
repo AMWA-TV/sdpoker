@@ -1292,7 +1292,7 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that RFC 8285 d
 
   for (const attribute of ['extmap', 'extmap:', 'extmap:1', 'extmap:1 ', 'extmap: 1 urn:ietf:params:rtp-hdrext:toffset',
     'extmap:123456 urn:ietf:params:rtp-hdrext:toffset', 'extmap:x urn:ietf:params:rtp-hdrext:toffset', 'extmap:1/send urn:ietf:params:rtp-hdrext:toffset',
-    'extmap:1/sendrecv', 'extmap:1  urn:ietf:params:rtp-hdrext:toffset', 'extmap:1 ext.htm#ttime', 'extmap:1 1urn:ietf:params:rtp-hdrext:toffset']) {
+    'extmap:1/sendrecv', 'extmap:1  urn:ietf:params:rtp-hdrext:toffset']) {
     t.same(messages(sessionLevel(attribute)), [`Line 5: Attribute 'extmap' is not an acceptable pattern, which must be of the form ${form}`],
       `a=${attribute} is reported at session level`);
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'extmap' is not an acceptable pattern, which must be of the form ${form}`],
@@ -1303,6 +1303,12 @@ test('RFC 4566 Section 6 tests check the syntax of the attribute that RFC 8285 d
     'extmap:4095/sendonly urn:ietf:params:rtp-hdrext:toffset', 'extmap:4352 urn:ietf:params:rtp-hdrext:toffset']) {
     t.same(messages(sessionLevel(attribute)), [`Line 5: Attribute 'extmap' ${id}`], `a=${attribute} is reported at session level`);
     t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'extmap' ${id}`], `a=${attribute} is reported at media level`);
+  }
+  const uri = 'must have an extension name that is an absolute URI, as per RFC 8285 Section 5.';
+  for (const attribute of ['extmap:1 ext.htm#ttime', 'extmap:1 1urn:ietf:params:rtp-hdrext:toffset', 'extmap:1 http:', 'extmap:1 http://',
+    'extmap:1 http://[2001:db8::1/ext.htm short']) {
+    t.same(messages(sessionLevel(attribute)), [`Line 5: Attribute 'extmap' ${uri}`], `a=${attribute} is reported at session level`);
+    t.same(messages(mediaLevel(attribute)), [`Line ${lastLine}: For stream 1, attribute 'extmap' ${uri}`], `a=${attribute} is reported at media level`);
   }
   t.end();
 });
