@@ -266,11 +266,42 @@ test('the dialog for an SDP file that cannot be fetched opens the file picker, a
 });
 
 test('a url parameter that is not an HTTP or HTTPS URL is reported, and nothing is fetched', async ({ page }) => {
-  for (const url of ['ftp://sdp.example.com/st2110-20.sdp', 'file:///tmp/st2110-20.sdp']) {
+  for (const url of ['ftp://sdp.example.com/st2110-20.sdp', 'file:///tmp/st2110-20.sdp', '', ' ']) {
     await openUrl(page, url);
     await expect(page.getByTestId('load-error')).toHaveText(`The url parameter '${url}' is not an HTTP or HTTPS URL.`);
     await expect(unreachable(page)).toHaveCount(0);
     await expect(status(page)).toContainText('New SDP');
+  }
+});
+
+test('SDP that is typed while the url parameter is being fetched is kept, whether the fetch succeeds or fails', async ({
+  page,
+}) => {
+  for (const respond of ['fulfill', 'abort'] as const) {
+    let release = () => {};
+    const delayed = new Promise<void>((resolve) => (release = resolve));
+    await page.route(remoteUrl, async (route) => {
+      await delayed;
+      await (respond === 'fulfill'
+        ? route.fulfill({ body: readSource('examples/st2110-20.sdp'), headers: { 'Access-Control-Allow-Origin': '*' } })
+        : route.abort('failed'));
+    });
+    const request = page.waitForRequest(remoteUrl);
+    await openUrl(page, remoteUrl);
+    await request;
+    await editor(page).click();
+    await page.keyboard.type('v=0');
+    const finished =
+      respond === 'fulfill'
+        ? page.waitForResponse(remoteUrl).then((response) => response.finished())
+        : page.waitForEvent('requestfailed');
+    release();
+    await finished;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(editor(page)).toHaveText('v=0');
+    await expect(status(page)).toContainText('New SDP');
+    await expect(unreachable(page)).toHaveCount(0);
+    await page.unroute(remoteUrl);
   }
 });
 
@@ -284,6 +315,26 @@ test('only the last example selected is opened', async ({ page }) => {
   await page.getByLabel('Load an example or test fixture').fill('st2110-20.sdp');
   await page.getByRole('option', { name: 'st2110-20.sdp', exact: true }).first().click();
   await loadExample(page, 'missing-media.sdp');
+  const response = page.waitForResponse('**/sdp/examples/st2110-20.sdp');
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(status(page)).toContainText('missing-media.sdp');
+});
+
+test('an example selected before a revert is not opened', async ({ page }) => {
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/sdp/examples/st2110-20.sdp', async (route) => {
+    await delayed;
+    await route.continue();
+  });
+  await loadExample(page, 'missing-media.sdp');
+  await editor(page).click();
+  await page.keyboard.type('x');
+  await page.getByLabel('Load an example or test fixture').fill('st2110-20.sdp');
+  await page.getByRole('option', { name: 'st2110-20.sdp', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Revert to original' }).click();
   const response = page.waitForResponse('**/sdp/examples/st2110-20.sdp');
   release();
   await (await response).finished();

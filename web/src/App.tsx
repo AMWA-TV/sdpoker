@@ -96,7 +96,11 @@ function fetchText(url: string): Promise<string> {
 }
 
 // The absolute URL of an HTTP or HTTPS URL, which may be relative to the page
+// An empty value is a relative URL of the page itself, so it is rejected
 function httpUrl(value: string): string | undefined {
+  if (!value.trim()) {
+    return undefined;
+  }
   try {
     const url = new URL(value, window.location.href);
     return ['http:', 'https:'].includes(url.protocol) ? url.href : undefined;
@@ -179,16 +183,18 @@ export default function App() {
     }
   };
 
-  // Only the file, example or URL asked for last is opened, so a slow read cannot replace a later one
+  // Only the file, example or URL asked for last is opened, so a slow read cannot replace a later one,
+  // or SDP that is edited or reverted after it was asked for
   const loadLatest = (
     name: string,
     next: Promise<SDPDocument>,
     failed = (e: Error) => setLoadError(`${name} could not be opened: ${e.message}`),
   ) => {
     const request = ++latestLoad.current;
-    next
-      .then((loaded) => request === latestLoad.current && load(loaded))
-      .catch((e) => request === latestLoad.current && failed(e));
+    next.then(
+      (loaded) => request === latestLoad.current && load(loaded),
+      (e) => request === latestLoad.current && failed(e),
+    );
   };
 
   const openFile = (file: File) => {
@@ -374,7 +380,10 @@ export default function App() {
               <Box sx={{ flexGrow: 1, minHeight: 0, border: 1, borderColor: 'divider' }} data-testid="editor-panel">
                 <SdpEditor
                   value={document.editorText}
-                  onEdit={(text, paste) => setDocument((current) => applyEdit(current, text, paste))}
+                  onEdit={(text, paste) => {
+                    latestLoad.current++;
+                    setDocument((current) => applyEdit(current, text, paste));
+                  }}
                   onDropFile={openFile}
                   onValidate={validate}
                   onCreateEditor={(editor) => (view.current = editor)}
@@ -411,7 +420,14 @@ export default function App() {
                 <Box sx={{ flexGrow: 1 }} />
                 {document.modified && document.originalText !== undefined && (
                   <Tooltip title={`Revert to ${document.name} as opened`} describeChild>
-                    <Button size="small" sx={{ py: 0 }} onClick={() => load(reset(document))}>
+                    <Button
+                      size="small"
+                      sx={{ py: 0 }}
+                      onClick={() => {
+                        latestLoad.current++;
+                        load(reset(document));
+                      }}
+                    >
                       Revert to original
                     </Button>
                   </Tooltip>
