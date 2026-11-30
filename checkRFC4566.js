@@ -755,8 +755,8 @@ const test_60_3 = (sdp, params) => {
   let lines = splitLines(sdp);
   // A media field or attribute that is not an acceptable pattern is reported by RFC 4566 Section 5.14 Test 1 or Section 6 Test 2
   for (let stream of extractStreams(sdp).filter(stream => isAcceptableMedia(lines[stream.line - 1]))) {
-    let attributes = [...stream.rtpmap.map(rtpmap => ({ name: 'rtpmap', ...rtpmap })), ...stream.fmtp.map(fmtp => ({ name: 'fmtp', ...fmtp }))];
-    for (let { name, format, line } of attributes.sort((a, b) => a.line - b.line)) {
+    let formatAttributes = [...stream.rtpmap.map(rtpmap => ({ name: 'rtpmap', ...rtpmap })), ...stream.fmtp.map(fmtp => ({ name: 'fmtp', ...fmtp }))];
+    for (let { name, format, line } of formatAttributes.sort((a, b) => a.line - b.line)) {
       if (isAcceptableAttribute(lines[line - 1]) && !stream.formats.includes(format)) {
         errors.push(new LineError(line, `For stream ${stream.streamNumber}, ${name === 'rtpmap' ? 'payload type' : 'format'} '${format}' of attribute '${name}' must be a format of the media description, as per RFC 4566 Section 6.`));
       }
