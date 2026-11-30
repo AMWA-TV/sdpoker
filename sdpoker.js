@@ -18,7 +18,7 @@
 const { getSDP, checkRFC4566, checkRFC4570, checkST2110 } = require('./index.js');
 const yargs = require('yargs');
 const { hideBin } = require('yargs/helpers');
-const { accessSync, R_OK } = require('fs');
+const { accessSync, constants: { R_OK } } = require('fs');
 
 const args = yargs(hideBin(process.argv))
   .help('help')
@@ -48,7 +48,7 @@ const args = yargs(hideBin(process.argv))
     if (argv._.length < 1) {
       throw new Error('File name or URL for SDP file must be provided.');
     }
-    if (!argv._[0].startsWith('http')) {
+    if (!/^https?:\/\//i.test(argv._[0])) {
       accessSync(argv._[0], R_OK);
     }
     if (argv.useIP4 && argv.useIP6) {
