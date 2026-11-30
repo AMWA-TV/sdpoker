@@ -15,6 +15,7 @@
 
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import CloseIcon from '@mui/icons-material/Close';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import GitHubIcon from '@mui/icons-material/GitHub';
 import {
@@ -27,6 +28,10 @@ import {
   Box,
   Button,
   CssBaseline,
+  Dialog,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   IconButton,
   Link,
   Stack,
@@ -73,6 +78,37 @@ interface ManifestEntry {
   path: string;
 }
 
+// An SDP file that could not be fetched, with the error response, if there was one
+interface Unreachable {
+  url: string;
+  reason?: string;
+  open: boolean;
+}
+
+function fetchText(url: string): Promise<string> {
+  return fetch(url).then((response) => {
+    if (!response.ok) {
+      // An HTTP/2 response has no reason phrase
+      throw new Error(`the server responded ${[response.status, response.statusText].filter(Boolean).join(' ')}`);
+    }
+    return response.text();
+  });
+}
+
+// The absolute URL of an HTTP or HTTPS URL, which may be relative to the page
+// An empty value is a relative URL of the page itself, so it is rejected
+function httpUrl(value: string): string | undefined {
+  if (!value.trim()) {
+    return undefined;
+  }
+  try {
+    const url = new URL(value, window.location.href);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 interface Checked {
   result: ValidationResult;
   options: ValidationOptions;
@@ -85,7 +121,18 @@ export default function App() {
   const [options, setOptions] = useState<ValidationOptions>(defaultOptions);
   const [checked, setChecked] = useState<Checked>();
   const [manifest, setManifest] = useState<ManifestEntry[]>([]);
-  const [loadError, setLoadError] = useState<string>();
+  // The SDP file to open when the page loads, from the 'url' query parameter
+  const [urlParameter] = useState(() => {
+    const value = new URLSearchParams(window.location.search).get('url');
+    return value === null ? undefined : { value, url: httpUrl(value) };
+  });
+  const [loadError, setLoadError] = useState(() =>
+    urlParameter && !urlParameter.url
+      ? `The url parameter '${urlParameter.value}' is not an HTTP or HTTPS URL.`
+      : undefined,
+  );
+  const [unreachable, setUnreachable] = useState<Unreachable>();
+  const closeUnreachable = () => setUnreachable((current) => current && { ...current, open: false });
   const latestLoad = useRef(0);
   const view = useRef<EditorView>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -123,7 +170,7 @@ export default function App() {
     view.current?.dispatch({ effects: setDiagnostics.of(checked?.result.diagnostics ?? []) });
   }, [checked]);
 
-  // An opened file or example is checked at once, with the line-ending check on
+  // An opened file, example or fetched SDP is checked at once, with the line-ending check on
   const load = (next: SDPDocument) => {
     setLoadError(undefined);
     setDocument(next);
@@ -136,12 +183,18 @@ export default function App() {
     }
   };
 
-  // Only the file or example asked for last is opened, so a slow read cannot replace a later one
-  const loadLatest = (name: string, next: Promise<SDPDocument>) => {
+  // Only the file, example or URL asked for last is opened, so a slow read cannot replace a later one,
+  // or SDP that is edited or reverted after it was asked for
+  const loadLatest = (
+    name: string,
+    next: Promise<SDPDocument>,
+    failed = (e: Error) => setLoadError(`${name} could not be opened: ${e.message}`),
+  ) => {
     const request = ++latestLoad.current;
-    next
-      .then((loaded) => request === latestLoad.current && load(loaded))
-      .catch((e) => request === latestLoad.current && setLoadError(`${name} could not be opened: ${e.message}`));
+    next.then(
+      (loaded) => request === latestLoad.current && load(loaded),
+      (e) => request === latestLoad.current && failed(e),
+    );
   };
 
   const openFile = (file: File) => {
@@ -154,16 +207,27 @@ export default function App() {
   const openExample = (entry: ManifestEntry) => {
     loadLatest(
       entry.name,
-      fetch(`./sdp/${entry.path}`)
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error(`the server responded ${response.status} ${response.statusText}`);
-          }
-          return response.text();
-        })
-        .then((text) => openOriginal('example', entry.name, text, entry.path)),
+      fetchText(`./sdp/${entry.path}`).then((text) => openOriginal('example', entry.name, text, entry.path)),
     );
   };
+
+  // A failed fetch keeps the SDP that is open
+  const openUrl = (url: string) => {
+    loadLatest(
+      url,
+      fetchText(url).then((text) => openOriginal('url', url, text)),
+      // A failed fetch, as opposed to an error response, can be due to the network or to browser security restrictions,
+      // which browsers do not distinguish
+      (e) => setUnreachable({ url, reason: e instanceof TypeError ? undefined : e.message, open: true }),
+    );
+  };
+  useEffect(() => {
+    if (urlParameter?.url) {
+      openUrl(urlParameter.url);
+    }
+    // The page opens the 'url' query parameter once, when it loads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clear = () => {
     latestLoad.current++;
@@ -266,13 +330,61 @@ export default function App() {
               {loadError}
             </Alert>
           )}
+          <Dialog open={unreachable?.open ?? false} onClose={closeUnreachable} aria-labelledby="unreachable-title">
+            <DialogTitle id="unreachable-title" sx={{ pr: 6 }}>
+              Unable to load SDP file
+            </DialogTitle>
+            <IconButton aria-label="Close" onClick={closeUnreachable} sx={{ position: 'absolute', right: 8, top: 8 }}>
+              <CloseIcon />
+            </IconButton>
+            <DialogContent>
+              <DialogContentText>SDPoker couldn't retrieve the SDP file from:</DialogContentText>
+              <DialogContentText sx={{ my: 1, fontFamily: 'monospace', overflowWrap: 'anywhere' }}>
+                {unreachable?.url}
+              </DialogContentText>
+              <DialogContentText>
+                {unreachable?.reason
+                  ? `This is because ${unreachable.reason}.`
+                  : 'This may be due to a network problem, or to browser security restrictions such as CORS, mixed content or local network access.'}
+              </DialogContentText>
+              <Stack spacing={2} sx={{ mt: 3, alignItems: 'flex-start' }}>
+                <Box>
+                  <Button
+                    variant="contained"
+                    component="a"
+                    href={unreachable?.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open in new tab
+                  </Button>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    Save the SDP file from the new tab, then use Open SDP file to check it in SDPoker.
+                  </Typography>
+                </Box>
+                {/* The file picker opens in the click, because browsers block one opened later */}
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    closeUnreachable();
+                    fileInput.current?.click();
+                  }}
+                >
+                  Open SDP file
+                </Button>
+              </Stack>
+            </DialogContent>
+          </Dialog>
 
           <Group orientation="vertical" style={{ flexGrow: 1, minHeight: 0 }}>
             <Panel id="editor" defaultSize="55" minSize="15" style={{ display: 'flex', flexDirection: 'column' }}>
               <Box sx={{ flexGrow: 1, minHeight: 0, border: 1, borderColor: 'divider' }} data-testid="editor-panel">
                 <SdpEditor
                   value={document.editorText}
-                  onEdit={(text, paste) => setDocument((current) => applyEdit(current, text, paste))}
+                  onEdit={(text, paste) => {
+                    latestLoad.current++;
+                    setDocument((current) => applyEdit(current, text, paste));
+                  }}
                   onDropFile={openFile}
                   onValidate={validate}
                   onCreateEditor={(editor) => (view.current = editor)}
@@ -309,7 +421,14 @@ export default function App() {
                 <Box sx={{ flexGrow: 1 }} />
                 {document.modified && document.originalText !== undefined && (
                   <Tooltip title={`Revert to ${document.name} as opened`} describeChild>
-                    <Button size="small" sx={{ py: 0 }} onClick={() => load(reset(document))}>
+                    <Button
+                      size="small"
+                      sx={{ py: 0 }}
+                      onClick={() => {
+                        latestLoad.current++;
+                        load(reset(document));
+                      }}
+                    >
                       Revert to original
                     </Button>
                   </Tooltip>

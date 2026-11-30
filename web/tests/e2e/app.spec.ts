@@ -166,6 +166,161 @@ test('an example that cannot be fetched is reported, and not opened', async ({ p
   await expect(status(page)).toContainText('New SDP');
 });
 
+const remoteUrl = 'https://sdp.example.com/senders/1/transportfile';
+const openUrl = (page: Page, url: string) => page.goto(`./?url=${encodeURIComponent(url)}`);
+const unreachable = (page: Page) => page.getByRole('dialog', { name: 'Unable to load SDP file' });
+
+test('an SDP file given by the url parameter is fetched and checked as soon as it is loaded', async ({ page }) => {
+  const text = readSource('examples/st2110-20.sdp');
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({ body: text, contentType: 'application/sdp', headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await openUrl(page, remoteUrl);
+  await expect(status(page)).toContainText(remoteUrl);
+  await expect(editor(page)).toContainText('m=video');
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (CRLF)');
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+  await expect(unreachable(page)).toHaveCount(0);
+});
+
+test('an SDP file given by the url parameter is checked with its own line endings', async ({ page }) => {
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({
+      body: readSource('examples/st2110-20.sdp').replaceAll('\r\n', '\n'),
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }),
+  );
+  await openUrl(page, remoteUrl);
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
+  await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
+  await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
+});
+
+test('a url parameter that is a relative path is resolved against the page', async ({ page }) => {
+  await openUrl(page, 'sdp/examples/st2110-20.sdp');
+  await expect(status(page)).toContainText(new URL('sdp/examples/st2110-20.sdp', page.url()).href);
+  await expect(editor(page)).toContainText('m=video');
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+});
+
+test('an SDP file that cannot be fetched from the url parameter is reported in a dialog that offers to open it in a new tab', async ({
+  page,
+}) => {
+  await page.route(remoteUrl, (route) => route.abort('failed'));
+  await openUrl(page, remoteUrl);
+  await expect(unreachable(page)).toContainText("SDPoker couldn't retrieve the SDP file from:");
+  await expect(unreachable(page).getByText(remoteUrl, { exact: true })).toBeVisible();
+  await expect(unreachable(page)).toContainText(
+    'This may be due to a network problem, or to browser security restrictions such as CORS, mixed content or local network access.',
+  );
+  const newTab = unreachable(page).getByRole('link', { name: 'Open in new tab' });
+  await expect(newTab).toHaveAttribute('href', remoteUrl);
+  await expect(newTab).toHaveAttribute('target', '_blank');
+  await expect(newTab).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(newTab).not.toHaveAttribute('download');
+  await expect(unreachable(page)).toContainText(
+    'Save the SDP file from the new tab, then use Open SDP file to check it in SDPoker.',
+  );
+  const [popup] = await Promise.all([page.waitForEvent('popup'), newTab.click()]);
+  await popup.close();
+  await expect(unreachable(page)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(unreachable(page)).toHaveCount(0);
+  await expect(editor(page)).toHaveText('');
+  await expect(status(page)).toContainText('New SDP');
+});
+
+test('an HTTP error from the url parameter is reported in the dialog with the status', async ({ page }) => {
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({ status: 404, body: 'Not Found', headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await openUrl(page, remoteUrl);
+  await expect(unreachable(page)).toContainText("SDPoker couldn't retrieve the SDP file from:");
+  await expect(unreachable(page).getByText(remoteUrl, { exact: true })).toBeVisible();
+  await expect(unreachable(page)).toContainText('This is because the server responded 404 Not Found.');
+  await unreachable(page).getByRole('button', { name: 'Close' }).click();
+  await expect(unreachable(page)).toHaveCount(0);
+});
+
+test('an HTTP error with no reason phrase, as in HTTP/2, is reported with the status alone', async ({ page }) => {
+  // A response fulfilled by page.route always has a reason phrase
+  await page.addInitScript((url) => {
+    const fetch = window.fetch;
+    window.fetch = (input, init) =>
+      input === url ? Promise.resolve(new Response('', { status: 404 })) : fetch(input, init);
+  }, remoteUrl);
+  await openUrl(page, remoteUrl);
+  await expect(unreachable(page)).toContainText('This is because the server responded 404.');
+});
+
+test('the dialog for an SDP file that cannot be fetched opens the file picker, and a cancelled picker opens nothing', async ({
+  page,
+}) => {
+  await page.route(remoteUrl, (route) => route.abort('failed'));
+  await openUrl(page, remoteUrl);
+  let [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    unreachable(page).getByRole('button', { name: 'Open SDP file' }).click(),
+  ]);
+  await expect(unreachable(page)).toHaveCount(0);
+  await chooser.setFiles([]);
+  await expect(status(page)).toContainText('New SDP');
+
+  await openUrl(page, remoteUrl);
+  [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    unreachable(page).getByRole('button', { name: 'Open SDP file' }).click(),
+  ]);
+  await chooser.setFiles({
+    name: 'local.sdp',
+    mimeType: 'application/sdp',
+    buffer: Buffer.from(readSource('examples/st2110-20.sdp')),
+  });
+  await expect(status(page)).toContainText('local.sdp');
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+});
+
+test('a url parameter that is not an HTTP or HTTPS URL is reported, and nothing is fetched', async ({ page }) => {
+  for (const url of ['ftp://sdp.example.com/st2110-20.sdp', 'file:///tmp/st2110-20.sdp', '', ' ']) {
+    await openUrl(page, url);
+    await expect(page.getByTestId('load-error')).toHaveText(`The url parameter '${url}' is not an HTTP or HTTPS URL.`);
+    await expect(unreachable(page)).toHaveCount(0);
+    await expect(status(page)).toContainText('New SDP');
+  }
+});
+
+test('SDP that is typed while the url parameter is being fetched is kept, whether the fetch succeeds or fails', async ({
+  page,
+}) => {
+  for (const respond of ['fulfill', 'abort'] as const) {
+    let release = () => {};
+    const delayed = new Promise<void>((resolve) => (release = resolve));
+    await page.route(remoteUrl, async (route) => {
+      await delayed;
+      await (respond === 'fulfill'
+        ? route.fulfill({ body: readSource('examples/st2110-20.sdp'), headers: { 'Access-Control-Allow-Origin': '*' } })
+        : route.abort('failed'));
+    });
+    const request = page.waitForRequest(remoteUrl);
+    await openUrl(page, remoteUrl);
+    await request;
+    await editor(page).click();
+    await page.keyboard.type('v=0');
+    const finished =
+      respond === 'fulfill'
+        ? page.waitForResponse(remoteUrl).then((response) => response.finished())
+        : page.waitForEvent('requestfailed');
+    release();
+    await finished;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(editor(page)).toHaveText('v=0');
+    await expect(status(page)).toContainText('New SDP');
+    await expect(unreachable(page)).toHaveCount(0);
+    await page.unroute(remoteUrl);
+  }
+});
+
 test('only the last example selected is opened', async ({ page }) => {
   let release = () => {};
   const delayed = new Promise<void>((resolve) => (release = resolve));
@@ -176,6 +331,26 @@ test('only the last example selected is opened', async ({ page }) => {
   await page.getByLabel('Load an example or test fixture').fill('st2110-20.sdp');
   await page.getByRole('option', { name: 'st2110-20.sdp', exact: true }).first().click();
   await loadExample(page, 'missing-media.sdp');
+  const response = page.waitForResponse('**/sdp/examples/st2110-20.sdp');
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(status(page)).toContainText('missing-media.sdp');
+});
+
+test('an example selected before a revert is not opened', async ({ page }) => {
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/sdp/examples/st2110-20.sdp', async (route) => {
+    await delayed;
+    await route.continue();
+  });
+  await loadExample(page, 'missing-media.sdp');
+  await editor(page).click();
+  await page.keyboard.type('x');
+  await page.getByLabel('Load an example or test fixture').fill('st2110-20.sdp');
+  await page.getByRole('option', { name: 'st2110-20.sdp', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Revert to original' }).click();
   const response = page.waitForResponse('**/sdp/examples/st2110-20.sdp');
   release();
   await (await response).finished();
