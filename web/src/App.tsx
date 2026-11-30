@@ -238,6 +238,7 @@ export default function App() {
   const validate = () => check(document, options);
 
   const endingsAvailable = lineEndingsAvailable(document);
+  const lineEndings = endingsAvailable ? detectLineEndings(document.originalText!) : undefined;
   // The results are out of date when the SDP, or the options that its check would use, have changed
   const checkedOptions = validationInput(document, options).options;
   const stale =
@@ -404,9 +405,14 @@ export default function App() {
                 <Typography variant="body2">
                   {lineCount} line{lineCount === 1 ? '' : 's'}
                 </Typography>
-                <Typography variant="body2" data-testid="line-endings">
-                  {endingsAvailable
-                    ? `Original line endings (${detectLineEndings(document.originalText!)})`
+                {/* RFC 4566 Section 5 ends each line with CRLF */}
+                <Typography
+                  variant="body2"
+                  color={lineEndings !== undefined && lineEndings !== 'CRLF' ? 'error' : undefined}
+                  data-testid="line-endings"
+                >
+                  {lineEndings !== undefined
+                    ? `Original line endings (${lineEndings})`
                     : 'Original line endings unknown'}
                 </Typography>
                 {document.path && (
