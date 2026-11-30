@@ -24,6 +24,7 @@ Recent activity on the project (newest first):
 - Added checks of media fields (`m=`), and that the format of each `rtpmap` and `fmtp` attribute is a format of its media description, as per RFC 4566
 - With `--should`, each media description with more than one format is reported
 - Released v0.6.0
+- Added a web application, which runs the same checks in the browser
 - Added `--midLast`, to check that each media description ends with `a=mid`, as expected by SMPTE RP 2110-23
 - The traffic shaping checks of ST 2110-21, ST 2022-8 and ST 2110-40 run by default, and `--no-shaping` skips them
 - Added checks of the ST 2110-31 parameters of AM824 streams
