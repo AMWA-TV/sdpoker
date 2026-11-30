@@ -95,7 +95,7 @@ const invalidCases = [
     messageIncludes: 'and CR and LF must not appear separately, as per RFC 4566 Section 5'
   },
   {
-    file: 'invalid/no-final-line-ending.sdp',
+    file: 'invalid/line-endings-final-none.sdp',
     messageIncludes: 'The last record of an SDP file must end with a newline character, as per RFC 4566 Section 5'
   },
   {
@@ -387,6 +387,19 @@ test('valid SDP fixtures pass default checks and have CRLF line endings', t => {
       `${fileName} passes default checks and has CRLF line endings`
     );
   }
+});
+
+// Git does not convert the line endings of these SDP files, so they are checked as committed
+test('every SDP example and test fixture has CRLF line endings, unless its name starts with line-endings-', t => {
+  const repositoryRoot = path.join(__dirname, '..');
+  const files = ['examples', path.join('test', 'fixtures')].flatMap(dir =>
+    fs.readdirSync(path.join(repositoryRoot, dir), { recursive: true })
+      .filter(file => file.endsWith('.sdp') && !path.basename(file).startsWith('line-endings-'))
+      .map(file => path.join(dir, file)));
+  const otherLineEndings = files.filter(file => !/^(?:[^\r\n]*\r\n)+$/.test(fs.readFileSync(path.join(repositoryRoot, file), 'utf8')));
+  t.ok(files.length > 0, 'there are SDP files to check');
+  t.same(otherLineEndings, [], 'every line ends with CRLF');
+  t.end();
 });
 
 test('invalid SDP fixtures are rejected', t => {
