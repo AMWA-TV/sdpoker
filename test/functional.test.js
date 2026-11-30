@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const test = require('tape');
 const { checkRFC4566, checkRFC4570, checkST2110 } = require('../index.js');
-const { section_22_74, section_40_2023_7, section_8331_4, section_2022_8_71 } = require('../checkST2110.js');
+const { section_22_74, section_40_2023_7, section_8331_4, section_2022_8_71, section_tr10_x_7 } = require('../checkST2110.js');
 
 // Mirror sdpoker.js default CLI options so library tests match CLI behaviour.
 const cliDefaults = {
@@ -1750,6 +1750,8 @@ test('the UDP destination ports are reported as per Section 7 of VSF TR-10-2:202
   t.same(tr10Messages(redundant).filter(m => m.includes('UDP destination port')),
     ['Line 5: For stream 1, UDP destination port \'10001\' shall be even and greater than 1024, as per VSF TR-10-2:2024 Section 7.'],
     'the specification is chosen from the first stream whose encoding name is known');
+  t.same(section_tr10_x_7(port(raw, 'x'), cliDefaults).map(error => error.message), [],
+    'a port that is not a number is not checked, when the Section 7 tests are run without the RFC 4566 tests');
   t.end();
 });
 

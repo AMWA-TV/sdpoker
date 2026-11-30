@@ -2590,7 +2590,8 @@ const checkIpmxPorts = (sdp, params, testNumber) => {
     return [];
   }
   let errors = [];
-  for (let stream of streams.filter(stream => stream.ipmx && stream.port !== undefined)) {
+  // A port that is not a number is reported by RFC 4566 Section 5.14 Test 1
+  for (let stream of streams.filter(stream => stream.ipmx && Number.isInteger(stream.port))) {
     if (testNumber == 1 && (stream.port % 2 != 0 || stream.port <= 1024)) {
       errors.push(new LineError(stream.line, `For stream ${stream.streamNumber}, UDP destination port '${stream.port}' shall be even and greater than 1024, as per ${specification}.`));
     } else if (testNumber == 2 && stream.port > 1024 && stream.port <= 5000) {
