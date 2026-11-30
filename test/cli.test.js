@@ -125,6 +125,14 @@ test('CLI validates a file whose relative path starts with http', t => {
   }
   t.end();
 });
+
+test('CLI exits with code 1 when the SDP file cannot be fetched', t => {
+  // Nothing listens on port 1, so the connection is refused
+  const result = runCli(['http://127.0.0.1:1/st2110-20.sdp']);
+
+  t.equal(result.status, 1, 'sdpoker exits with code 1');
+  t.end();
+});
 test('CLI skip options skip each group of checks', t => {
   // Each fixture fails only the groups of checks that its options skip
   const skipCases = [

@@ -95,6 +95,7 @@ async function test (args) {
     }
   } catch (e) {
     console.error(e);
+    process.exit(1);
   }
 }
 
