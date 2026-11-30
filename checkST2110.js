@@ -635,9 +635,9 @@ const canonicalAddress = address => {
   }
 };
 
-// Find the streams with a multicast destination address that no inclusive 'source-filter' attribute covers.
-// A media-level source filter completely overrides a session-level source filter, as per RFC 4570 Section 3.
-const streamsWithoutSourceFilter = sdp => {
+// Find the destination address and 'source-filter' attributes of each stream, and the session-level 'source-filter' attributes.
+// A stream without a media-level connection field has the session-level destination address.
+const streamDestinations = sdp => {
   let lines = splitLines(sdp);
   let session = { filters: [] };
   let streams = [];
@@ -659,8 +659,14 @@ const streamsWithoutSourceFilter = sdp => {
       }
     }
   }
+  return { session, streams: streams.map((stream, s) => ({ ...stream, streamNumber: s + 1 })) };
+};
+
+// Find the streams with a multicast destination address that no inclusive 'source-filter' attribute covers.
+// A media-level source filter completely overrides a session-level source filter, as per RFC 4570 Section 3.
+const streamsWithoutSourceFilter = sdp => {
+  let { session, streams } = streamDestinations(sdp);
   return streams
-    .map((stream, s) => ({ ...stream, streamNumber: s + 1 }))
     .filter(stream => {
       if (!stream.address || !multiPattern.test(stream.address)) {
         return false;
@@ -2668,23 +2674,7 @@ const test_tr10_9_17_1 = (sdp, params) => {
     return [];
   }
   let errors = [];
-  let lines = splitLines(sdp);
-  let sessionAddress;
-  let streamCount = 0;
-  let addresses = [];
-  for (let x = 0; x < lines.length; x++) {
-    if (lines[x].startsWith('m=')) {
-      streamCount++;
-      addresses[streamCount - 1] = sessionAddress;
-    } else if (lines[x].startsWith('c=')) {
-      let cMatch = lines[x].match(cPattern);
-      if (cMatch && streamCount == 0) {
-        sessionAddress = cMatch[2];
-      } else if (cMatch) {
-        addresses[streamCount - 1] = cMatch[2];
-      }
-    }
-  }
+  let addresses = streamDestinations(sdp).streams.map(stream => stream.address);
   for (let stream of streams.filter(stream => stream.ipmx)) {
     let address = addresses[stream.streamNumber - 1];
     if (/^224\.0\.[01]\.\d{1,3}$/.test(address ?? '')) {
