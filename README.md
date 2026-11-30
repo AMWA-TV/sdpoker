@@ -17,6 +17,8 @@ This is a fork of the original repository from [Streampunk/sdpoker](https://gith
 
 Recent activity on the project (newest first):
 
+- Released v0.7.0
+- The web application loads the SDP file given by its `url` query parameter
 - Added checks of the VSF TR-10 (IPMX) requirements for the SDP files of IPMX streams, and `--ipmx`, to expect IPMX streams
 - Added checks of the level and syntax of the attributes that RFC 3605, RFC 4566, RFC 4570, RFC 5576, RFC 5888, RFC 7197, RFC 7273, RFC 8285 and VSF TR-10-5:2026 define, and of the RFC 8759 `charset` and `profile` format parameters of TTML streams
 - The syntax checks of the attributes that the ST 2110 tests also use, such as `rtpmap`, `ptime` and `mediaclk`, and of `source-filter`, are skipped by `--skipRFC4566`, not by `--skipST2110` or `--skipRFC4570`
