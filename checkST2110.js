@@ -444,9 +444,9 @@ const test_10_83_2 = (sdp, params) => {
 // ST 2110-10 Section 8.3 Test 3 - Duplicate streams with separate destination addresses are grouped, as per RFC 7104 Section 4.2
 // [also ST 2110-10:2022 Section 8.5]
 const test_10_83_3 = (sdp, params) => {
-  if (!sdp.match(/a=group/)) {
+  if (!/^a=group:DUP(?:\s|$)/m.test(sdp)) {
     if (params.verbose) {
-      console.log('Test Skipped: ST 2110-10 Section 8.3 [also ST 2110-10:2022 Section 8.5] Test 3 - Duplicate streams with separate destination addresses are grouped, as per RFC 7104 Section 4.2. No \'a=group\' attribute is present.');
+      console.log('Test Skipped: ST 2110-10 Section 8.3 [also ST 2110-10:2022 Section 8.5] Test 3 - Duplicate streams with separate destination addresses are grouped, as per RFC 7104 Section 4.2. No \'a=group:DUP\' attribute is present.');
     }
     return [];
   }
@@ -486,7 +486,7 @@ const test_10_83_3 = (sdp, params) => {
       }
       break;
     }
-    if (!lines[x].startsWith('a=group')) {
+    if (!/^a=group:DUP(?:\s|$)/.test(lines[x])) {
       continue;
     }
     let groupMatch = lines[x].match(groupPattern);

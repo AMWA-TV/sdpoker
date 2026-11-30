@@ -912,7 +912,7 @@ test('tests that do not apply, or need an option, report that they are skipped i
 
   const lines = logged(raw, {});
   t.ok(lines.includes('Test Skipped: ST 2110-10 Section 8.3 [also ST 2110-10:2022 Section 8.5] Test 2 - Duplicate streams with separate source addresses are grouped, as per RFC 7104 Section 4.1. No \'a=ssrc-group\' attribute is present.'));
-  t.ok(lines.includes('Test Skipped: ST 2110-10 Section 8.3 [also ST 2110-10:2022 Section 8.5] Test 3 - Duplicate streams with separate destination addresses are grouped, as per RFC 7104 Section 4.2. No \'a=group\' attribute is present.'));
+  t.ok(lines.includes('Test Skipped: ST 2110-10 Section 8.3 [also ST 2110-10:2022 Section 8.5] Test 3 - Duplicate streams with separate destination addresses are grouped, as per RFC 7104 Section 4.2. No \'a=group:DUP\' attribute is present.'));
   t.ok(lines.includes('Test Passed: ST 2110-10 Annex B Test 1 - The SDP file is not a copy of the example.'));
   t.ok(lines.includes('Test Passed: ST 2110-10:2022 Annex B Test 1 - The SDP file is not a copy of the example.'));
   t.ok(lines.includes('Test Passed: ST 2110-10 Section 8.1 Test 4 - The SDP file includes at least one media description.'));
@@ -1363,6 +1363,15 @@ test('an attribute that the ST 2110 checks also use is reported once if it is no
 test('an ssrc-group with semantics other than DUP is not checked as a DUP group', t => {
   const sdp = replace(readFixture('valid/rfc7104_sep_source.sdp'), 'a=ssrc-group:DUP 1009 1010', 'a=ssrc-group:FID 1009 1010');
   t.same(runAllChecks(sdp).map(error => error.message), [], 'a=ssrc-group:FID');
+  t.end();
+});
+
+test('a group with semantics other than DUP is not checked as a DUP group', t => {
+  const sdp = readFixture('valid/rfc7104_sep_dest.sdp');
+  t.same(runAllChecks(replace(sdp, 'a=group:DUP S1a S1b', 'a=group:LS S1a S1b')).map(error => error.message), [],
+    'a=group:LS');
+  t.same(runAllChecks(replace(sdp, 'a=group:DUP S1a S1b', 'a=group:DUP S1a S1b\r\na=group:LS S1a S1b')).map(error => error.message), [],
+    'a=group:LS after a=group:DUP');
   t.end();
 });
 
