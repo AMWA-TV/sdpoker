@@ -17,6 +17,7 @@ This is a fork of the original repository from [Streampunk/sdpoker](https://gith
 
 Recent activity on the project (newest first):
 
+- The web application checks line endings only when **Check line endings** is selected, as the command line does only with `--checkEndings`
 - Released v0.7.0
 - The web application loads the SDP file given by its `url` query parameter
 - Added checks of the VSF TR-10 (IPMX) requirements for the SDP files of IPMX streams, and `--ipmx`, to expect IPMX streams

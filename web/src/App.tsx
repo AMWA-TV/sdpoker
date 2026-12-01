@@ -123,7 +123,8 @@ interface Checked {
   result: ValidationResult;
   options: ValidationOptions;
   editorText: string;
-  endingsAvailable: boolean;
+  // The line-ending check was selected, but the original line endings were not known
+  endingsSkipped: boolean;
 }
 
 export default function App() {
@@ -171,7 +172,7 @@ export default function App() {
       result,
       options: input.options,
       editorText: checkedDocument.editorText,
-      endingsAvailable: lineEndingsAvailable(checkedDocument),
+      endingsSkipped: checkedOptions.checkEndings && !lineEndingsAvailable(checkedDocument),
     });
   };
 
@@ -180,14 +181,12 @@ export default function App() {
     view.current?.dispatch({ effects: setDiagnostics.of(checked?.result.diagnostics ?? []) });
   }, [checked]);
 
-  // An opened file, example or fetched SDP is checked at once, with the line-ending check on
+  // An opened file, example or fetched SDP is checked at once
   const load = (next: SDPDocument) => {
     setLoadError(undefined);
     setDocument(next);
     if (next.originalText !== undefined) {
-      const nextOptions = { ...options, checkEndings: true };
-      setOptions(nextOptions);
-      check(next, nextOptions);
+      check(next, options);
     } else {
       setChecked(undefined);
     }
@@ -257,9 +256,8 @@ export default function App() {
       (Object.keys(checkedOptions) as (keyof ValidationOptions)[]).some(
         (key) => checkedOptions[key] !== checked.options[key],
       ));
-  const resetOptions = { ...defaultOptions, checkEndings: endingsAvailable };
-  const changedOptions = (Object.keys(resetOptions) as (keyof ValidationOptions)[]).filter(
-    (key) => (key === 'checkEndings' ? options.checkEndings && endingsAvailable : options[key]) !== resetOptions[key],
+  const changedOptions = (Object.keys(defaultOptions) as (keyof ValidationOptions)[]).filter(
+    (key) => options[key] !== defaultOptions[key],
   ).length;
   const lineCount = document.editorText === '' ? 0 : document.editorText.split('\n').length;
 
@@ -488,7 +486,7 @@ export default function App() {
                     endingsAvailable={endingsAvailable}
                     onChange={setOptions}
                     canReset={changedOptions > 0}
-                    onReset={() => setOptions(resetOptions)}
+                    onReset={() => setOptions(defaultOptions)}
                   />
                 </AccordionDetails>
               </Accordion>
@@ -496,7 +494,7 @@ export default function App() {
               <ResultsPanel
                 result={checked?.result}
                 options={checked?.options}
-                endingsAvailable={checked?.endingsAvailable ?? false}
+                endingsSkipped={checked?.endingsSkipped ?? false}
                 stale={stale}
                 onShowLine={(line) => view.current && showLine(view.current, line)}
               />

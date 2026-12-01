@@ -35,9 +35,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
 });
 
-test('an example is checked as soon as it is loaded, with its line endings, and its diagnostics lead to their lines', async ({
-  page,
-}) => {
+test('an example is checked as soon as it is loaded, and its diagnostics lead to their lines', async ({ page }) => {
   const path = 'test/fixtures/invalid/missing-media.sdp';
   const lines = readSource(path).split('\r\n');
   await loadExample(page, 'missing-media.sdp');
@@ -65,6 +63,8 @@ test('an example is checked as soon as it is loaded, with its line endings, and 
 
 test('editing marks the results stale and skips the line-ending check until reverted', async ({ page }) => {
   await loadExample(page, 'missing-media.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
   await page.getByRole('button', { name: 'Validate' }).click();
   await editor(page).click();
   await page.keyboard.press('Control+End');
@@ -72,8 +72,8 @@ test('editing marks the results stale and skips the line-ending check until reve
   await expect(page.getByText('Out of date')).toBeVisible();
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings unknown');
 
-  await page.getByText('Validation options').click();
   await expect(page.getByLabel('Check line endings')).toBeDisabled();
+  await expect(page.getByLabel('Check line endings')).toBeChecked();
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
   await expect(page.getByTestId('endings-skipped')).toContainText('Line-ending validation skipped');
@@ -146,7 +146,11 @@ test('the example box shows the example that is open, and has no clear button', 
   await expect(box).toHaveValue('');
 });
 
-test('pasted SDP is checked without its line endings', async ({ page }) => {
+test('pasted SDP is checked without its line endings, when the line-ending check is selected', async ({ page }) => {
+  await loadExample(page, 'missing-media.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
+  await page.getByRole('button', { name: 'Clear' }).click();
   await editor(page).click();
   await editor(page).evaluate((element, text) => {
     const clipboardData = new DataTransfer();
@@ -188,7 +192,7 @@ test('an SDP file given by the url parameter is fetched and checked as soon as i
   await expect(unreachable(page)).toHaveCount(0);
 });
 
-test('an SDP file given by the url parameter is checked with its own line endings, which are shown in red', async ({
+test('an SDP file given by the url parameter shows its own line endings in red, and is checked with them when the line-ending check is selected', async ({
   page,
 }) => {
   await page.route(remoteUrl, (route) =>
@@ -200,6 +204,11 @@ test('an SDP file given by the url parameter is checked with its own line ending
   await openUrl(page, remoteUrl);
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
   await expect(page.getByTestId('line-endings')).toHaveCSS('color', errorColor);
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
+  await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
   await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
 });
@@ -366,17 +375,26 @@ test('an example selected before a revert is not opened', async ({ page }) => {
   await expect(status(page)).toContainText('missing-media.sdp');
 });
 
-test('the results say the line-ending check was skipped only when the line endings are unknown', async ({ page }) => {
+test('the results say the line-ending check was skipped only when it is selected and the line endings are unknown', async ({
+  page,
+}) => {
   await loadExample(page, 'missing-media.sdp');
-  await page.getByText('Validation options').click();
-  await page.getByLabel('Check line endings').uncheck();
+  await editor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('x');
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
   await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Revert to original' }).click();
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
   await editor(page).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('x');
+  await page.getByRole('button', { name: 'Validate' }).click();
+  await expect(page.getByTestId('endings-skipped')).toBeVisible();
+
   await page.getByLabel('Skip RFC 4566 checks').check();
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
