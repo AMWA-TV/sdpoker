@@ -487,6 +487,29 @@ test('SDP is highlighted', async ({ page }) => {
   expect(attribute).not.toBe(await line.evaluate((e) => getComputedStyle(e).color));
 });
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 412, height: 600 }, hasTouch: true, isMobile: true });
+
+  test('the validation options and results scroll when dragged by touch', async ({ page }) => {
+    await loadExample(page, 'missing-media.sdp');
+    const heading = page.getByRole('heading', { name: 'Validation results' });
+    const before = (await heading.boundingBox())!.y;
+
+    // Drag upwards from the validation options
+    const options = (await page.getByText('Validation options').boundingBox())!;
+    const x = options.x + options.width / 2;
+    const y = options.y + options.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 10 }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(before);
+  });
+});
+
 test('citations in messages link to the cited document', async ({ page }) => {
   await loadExample(page, 'missing-media.sdp');
   await page.getByRole('button', { name: 'Validate' }).click();
