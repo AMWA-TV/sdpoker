@@ -44,7 +44,7 @@ import {
 } from '@mui/material';
 import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Group, Panel, Separator } from 'react-resizable-panels';
+import { Group, Panel, Separator, type PanelProps } from 'react-resizable-panels';
 import OptionsPanel from './components/OptionsPanel';
 import ResultsPanel from './components/ResultsPanel';
 import SdpEditor from './components/SdpEditor';
@@ -107,6 +107,16 @@ function httpUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+// A panel only allows touch panning across the direction in which it resizes,
+// so its content scrolls in a box of its own
+function ScrollingPanel({ children, ...props }: PanelProps) {
+  return (
+    <Panel {...props}>
+      <Box sx={{ height: '100%', overflow: 'auto' }}>{children}</Box>
+    </Panel>
+  );
 }
 
 interface Checked {
@@ -256,7 +266,7 @@ export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
         <AppBar position="static" elevation={0} enableColorOnDark sx={{ bgcolor: amwaBlue, color: amwaHeaderText }}>
           <Toolbar variant="dense">
             <Link href="https://www.amwa.tv" sx={{ display: 'flex', mr: 1.5 }}>
@@ -453,7 +463,7 @@ export default function App() {
                 }}
               />
             </Separator>
-            <Panel id="results" minSize="15" style={{ overflow: 'auto' }}>
+            <ScrollingPanel id="results" minSize="15">
               <Accordion disableGutters variant="outlined">
                 <AccordionSummary
                   expandIcon={<ChevronRightIcon />}
@@ -490,7 +500,7 @@ export default function App() {
                 stale={stale}
                 onShowLine={(line) => view.current && showLine(view.current, line)}
               />
-            </Panel>
+            </ScrollingPanel>
           </Group>
         </Box>
 
