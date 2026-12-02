@@ -176,6 +176,7 @@ test('an example that cannot be fetched is reported, and not opened', async ({ p
 
 const remoteUrl = 'https://sdp.example.com/senders/1/transportfile';
 const openUrl = (page: Page, url: string) => page.goto(`./?url=${encodeURIComponent(url)}`);
+const fragment = (page: Page) => new URL(page.url()).hash;
 const unreachable = (page: Page) => page.getByRole('dialog', { name: 'Unable to load SDP file' });
 
 test('an SDP file given by the url parameter is fetched and checked as soon as it is loaded', async ({ page }) => {
@@ -248,10 +249,8 @@ test('an SDP file that cannot be fetched from the url parameter is reported in a
   await expect(editor(page)).toHaveText('');
   await expect(status(page)).toContainText('New SDP');
   // Reloading the page tries to fetch the SDP file again
-  await expect.poll(() => search(page)).toBe(`?url=${encodeURIComponent(remoteUrl)}`);
+  await expect.poll(() => fragment(page)).toBe(`#url=${encodeURIComponent(remoteUrl)}`);
 });
-
-const search = (page: Page) => new URL(page.url()).search;
 
 test('a url parameter that links to an example opens the example', async ({ page }) => {
   await openUrl(page, 'sdp/examples/st2110-20.sdp');
@@ -259,7 +258,7 @@ test('a url parameter that links to an example opens the example', async ({ page
   await expect(status(page)).toContainText('st2110-20.sdp');
   await expect(page.getByTestId('github-link')).toBeVisible();
   await expect(page.getByTestId('error-count')).toHaveText('0 errors');
-  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp');
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp');
 });
 
 test('the query parameters set the options, and the ones that cannot be used are reported and removed', async ({
@@ -281,7 +280,7 @@ test('the query parameters set the options, and the ones that cannot be used are
   await expect(page.getByLabel('Fail copies of examples')).not.toBeChecked();
   await expect(page.getByLabel('IPv4 only')).not.toBeChecked();
   await expect(page.getByLabel('IPv6 only')).not.toBeChecked();
-  await expect.poll(() => search(page)).toBe('?should=1&noCopy=0');
+  await expect.poll(() => fragment(page)).toBe('#should=1&noCopy=0');
 });
 
 test('an SDP file given by the url parameter is checked as soon as it is loaded with the options from the query parameters', async ({
@@ -304,24 +303,24 @@ test('the address links to the example or fetched SDP file that is open, until i
   page,
 }) => {
   await loadExample(page, 'st2110-20.sdp');
-  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp');
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp');
   await page.getByText('Validation options').click();
   await page.getByLabel('Check "should" clauses').check();
-  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
 
   await editor(page).click();
   await page.keyboard.type('x');
-  await expect.poll(() => search(page)).toBe('?should=1');
+  await expect.poll(() => fragment(page)).toBe('#should=1');
   await page.getByRole('button', { name: 'Revert to original' }).click();
-  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
 
   await page
     .getByTestId('file-input')
     .setInputFiles({ name: 'opened.sdp', mimeType: 'application/sdp', buffer: Buffer.from('v=0\r\n') });
   await expect(status(page)).toContainText('opened.sdp');
-  await expect.poll(() => search(page)).toBe('?should=1');
+  await expect.poll(() => fragment(page)).toBe('#should=1');
   await page.getByLabel('Check "should" clauses').uncheck();
-  await expect.poll(() => search(page)).toBe('');
+  await expect.poll(() => fragment(page)).toBe('');
 
   // Reverting a fetched SDP file links to it again
   await page.route(remoteUrl, (route) =>
@@ -331,9 +330,89 @@ test('the address links to the example or fetched SDP file that is open, until i
   await expect(status(page)).toContainText(remoteUrl);
   await editor(page).click();
   await page.keyboard.type('x');
-  await expect.poll(() => search(page)).toBe('');
+  await expect.poll(() => fragment(page)).toBe('');
   await page.getByRole('button', { name: 'Revert to original' }).click();
-  await expect.poll(() => search(page)).toBe(`?url=${encodeURIComponent(remoteUrl)}`);
+  await expect.poll(() => fragment(page)).toBe(`#url=${encodeURIComponent(remoteUrl)}`);
+});
+
+const sdpParameter = (text: string) => Buffer.from(text).toString('base64url');
+
+test('SDP given by the sdp parameter is checked with its line endings, and opened again when the page is reloaded', async ({
+  page,
+}) => {
+  const text = readSource('examples/st2110-20.sdp');
+  await page.goto(`./#sdp=${sdpParameter(text)}&checkEndings=1`);
+  await expect(status(page)).toContainText('SDP from link');
+  await expect(editor(page)).toContainText('m=video');
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (CRLF)');
+  await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+  // The address keeps the options, but not the SDP
+  await expect.poll(() => fragment(page)).toBe('#checkEndings=1');
+
+  await page.reload();
+  await expect(status(page)).toContainText('SDP from link');
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (CRLF)');
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.reload();
+  await expect(editor(page)).toHaveText('');
+  await expect(status(page)).toContainText('New SDP');
+});
+
+test('SDP given by the sdp parameter with originalEndings=0 is checked without line endings', async ({ page }) => {
+  await page.goto(`./#sdp=${sdpParameter(readSource('examples/st2110-20.sdp'))}&originalEndings=0&checkEndings=1`);
+  await expect(status(page)).toContainText('SDP from link');
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings unknown');
+  await expect(page.getByTestId('endings-skipped')).toContainText('Line-ending validation skipped');
+  await expect(page.getByTestId('link-warnings')).toHaveCount(0);
+});
+
+test('a link with a query and a fragment uses both, and the fragment overrides the query', async ({ page }) => {
+  await page.goto('./?url=sdp%2Fexamples%2Fst2110-20.sdp&should=1&noCopy=0#should=0');
+  await expect(status(page)).toContainText('st2110-20.sdp');
+  await expect(page.getByTestId('link-warnings')).toContainText(
+    "'should' is given more than once, so the last value is used.",
+  );
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp&noCopy=0');
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('a new link that changes only the fragment of the address is opened', async ({ page }) => {
+  await loadExample(page, 'st2110-20.sdp');
+  await expect.poll(() => fragment(page)).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp');
+  await page.goto(`./#sdp=${sdpParameter('v=0\r\n')}`);
+  await expect(status(page)).toContainText('SDP from link');
+  await expect(editor(page)).toHaveText('v=0');
+});
+
+test('Copy link copies a link to the example that is open, or to the SDP once it is edited, with the options', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copied = async () => {
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await loadExample(page, 'st2110-20.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check "should" clauses').check();
+  expect(new URL(await copied()).hash).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
+
+  await editor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('x');
+  const link = await copied();
+  await page.goto('./');
+  await page.goto(link);
+  await expect(status(page)).toContainText('SDP from link');
+  await expect(editor(page)).toContainText('m=video');
+  await expect(editor(page)).toContainText('x');
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings unknown');
+  await expect(page.getByTestId('changed-options')).toHaveText('· 1 changed from defaults');
 });
 
 test('an HTTP error from the url parameter is reported in the dialog with the status', async ({ page }) => {
