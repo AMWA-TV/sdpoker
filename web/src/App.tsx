@@ -184,7 +184,9 @@ export default function App() {
   );
   const [unreachable, setUnreachable] = useState<Unreachable>();
   const [copied, setCopied] = useState(false);
+  const [uncopied, setUncopied] = useState<{ href: string; open: boolean }>();
   const closeUnreachable = () => setUnreachable((current) => current && { ...current, open: false });
+  const closeUncopied = () => setUncopied((current) => current && { ...current, open: false });
   const latestLoad = useRef(0);
   const view = useRef<EditorView>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -342,10 +344,13 @@ export default function App() {
     const address = new URL(window.location.href);
     address.search = '';
     address.hash = linkParameters(target, options);
-    navigator.clipboard.writeText(address.href).then(
-      () => setCopied(true),
-      (e: Error) => setLoadError(`The link could not be copied: ${e.message}`),
-    );
+    const showLink = () => setUncopied({ href: address.href, open: true });
+    // Browsers provide the clipboard only to a secure context, so not over HTTP from another machine
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(address.href).then(() => setCopied(true), showLink);
+    } else {
+      showLink();
+    }
   };
 
   return (
@@ -479,6 +484,29 @@ export default function App() {
                   Open SDP file
                 </Button>
               </Stack>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={uncopied?.open ?? false} onClose={closeUncopied} fullWidth aria-labelledby="uncopied-title">
+            <DialogTitle id="uncopied-title" sx={{ pr: 6 }}>
+              Copy link
+            </DialogTitle>
+            <IconButton aria-label="Close" onClick={closeUncopied} sx={{ position: 'absolute', right: 8, top: 8 }}>
+              <CloseIcon />
+            </IconButton>
+            <DialogContent>
+              <DialogContentText sx={{ mb: 2 }}>
+                SDPoker couldn't copy the link to the clipboard. Copy it from here instead:
+              </DialogContentText>
+              <TextField
+                value={uncopied?.href ?? ''}
+                label="Link"
+                multiline
+                rows={4}
+                fullWidth
+                autoFocus
+                onFocus={(e) => e.target.select()}
+                slotProps={{ htmlInput: { readOnly: true, sx: { fontFamily: 'monospace' } } }}
+              />
             </DialogContent>
           </Dialog>
 

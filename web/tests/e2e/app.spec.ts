@@ -415,6 +415,30 @@ test('Copy link copies a link to the example that is open, or to the SDP once it
   await expect(page.getByTestId('changed-options')).toHaveText('· 1 changed from defaults');
 });
 
+for (const [clipboard, disable] of [
+  [
+    'is not available',
+    () => Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined, configurable: true }),
+  ],
+  ['refuses the copy', () => (navigator.clipboard.writeText = () => Promise.reject(new Error('Not allowed')))],
+] as const) {
+  test(`Copy link shows the link selected in a dialog when the clipboard ${clipboard}`, async ({ page }) => {
+    await page.addInitScript(disable);
+    await loadExample(page, 'st2110-20.sdp');
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Copy link' });
+    const field = dialog.getByRole('textbox', { name: 'Link' });
+    await expect(field).toBeFocused();
+    expect(new URL(await field.inputValue()).hash).toBe('#url=sdp%2Fexamples%2Fst2110-20.sdp');
+    expect(
+      await field.evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd]),
+    ).toEqual([0, (await field.inputValue()).length]);
+    await expect(field).toHaveAttribute('readonly');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+  });
+}
+
 test('an HTTP error from the url parameter is reported in the dialog with the status', async ({ page }) => {
   await page.route(remoteUrl, (route) =>
     route.fulfill({ status: 404, body: 'Not Found', headers: { 'Access-Control-Allow-Origin': '*' } }),
