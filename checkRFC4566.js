@@ -446,6 +446,28 @@ const test_50_6 = (lines, params) => {
   return errors;
 };
 
+// The fields that a session-level 'charset' attribute applies to, as per RFC 4566 Sections 5.3, 5.4, 5.12 and 6
+const charsetDependent = /^(?:[sik]=|a=keywds:)/;
+
+// RFC 4566 Section 5 Test 7 - Lines are UTF-8, except where a 'charset' attribute specifies another character set
+// Decoding an SDP file as UTF-8 replaces each sequence of bytes that is not valid UTF-8 with U+FFFD
+const test_50_7 = (lines, params) => {
+  let errors = [];
+  const media = lines.findIndex(line => line.startsWith('m='));
+  const charset = lines.slice(0, media < 0 ? lines.length : media).find(line => line.startsWith('a=charset:'))?.slice(10);
+  const otherCharset = charset !== undefined && !/^utf-8$/i.test(charset);
+  for ( let x = 0 ; x < lines.length ; x++ ) {
+    if (lines[x].includes('\uFFFD') && !(otherCharset && charsetDependent.test(lines[x]))) {
+      errors.push(new LineError(x + 1,
+        'A line must be UTF-8 text, as per RFC 4566 Section 5, but contains U+FFFD, which likely replaced bytes that were not valid UTF-8.'));
+    }
+  }
+  if (params.verbose && errors.length == 0) {
+    console.log('Test Passed: RFC 4566 Section 5 Test 7 - Lines are UTF-8, except where a \'charset\' attribute specifies another character set.');
+  }
+  return errors;
+};
+
 // RFC 4566 Section 5.1 Test 1 - First line is 'v=0'
 const test_51_1 = (lines, params) => {
   let errors = [];
@@ -814,7 +836,7 @@ const test_6838_43_1 = (sdp, params) => {
 const section_50 = (sdp, params) => {
   let endingTests = [ test50_1, test50_1_1 ];
   let lines = splitLines(sdp);
-  let mainTests = [ test_50_2, test_50_3, test_50_4, test_50_5, test_50_6 ];
+  let mainTests = [ test_50_2, test_50_3, test_50_4, test_50_5, test_50_6, test_50_7 ];
   return [...endingTests.flatMap(t => t(sdp, params)), ...mainTests.flatMap(t => t(lines, params))];
 };
 

@@ -106,7 +106,7 @@ export function parseLink(search: string, hash = ''): Link {
   if (params.has('sdp')) {
     sdp = decodeSdp(lastValue('sdp')!);
     if (sdp === undefined) {
-      warnings.push("'sdp' is ignored, because it is not URL-safe base64 of UTF-8 text.");
+      warnings.push("'sdp' is ignored, because it is not URL-safe base64.");
     } else if (url !== undefined) {
       warnings.push("'url' is ignored, because 'sdp' is given.");
       url = undefined;

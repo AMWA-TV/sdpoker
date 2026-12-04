@@ -111,8 +111,14 @@ describe('links', () => {
       const link = parseLink('', `#url=a.sdp&sdp=${encodeURIComponent(value)}`);
       expect(link.sdp).toBeUndefined();
       expect(link.url).toBe('a.sdp');
-      expect(link.warnings).toEqual(["'sdp' is ignored, because it is not URL-safe base64 of UTF-8 text."]);
+      expect(link.warnings).toEqual(["'sdp' is ignored, because it is not URL-safe base64."]);
     }
+  });
+
+  it('opens an sdp parameter whose bytes are not valid UTF-8, with U+FFFD in place of them, for the checks to report', () => {
+    const link = parseLink('', '#sdp=_w');
+    expect(link.sdp).toBe('\uFFFD');
+    expect(link.warnings).toEqual([]);
   });
 
   it('opens the sdp parameter rather than the url parameter, from the query or the fragment', () => {

@@ -947,6 +947,26 @@ test('tests that do not apply, or need an option, report that they are skipped i
   t.end();
 });
 
+test('RFC 4566 Section 5 Test 7 reports each line that contains U+FFFD, except where a=charset applies', t => {
+  const sdp = readFixture('valid/st2110-20.sdp');
+  const messages = variant => checkRFC4566(variant, cliDefaults).map(error => error.message);
+  const message = line => `Line ${line}: A line must be UTF-8 text, as per RFC 4566 Section 5, ` +
+    'but contains U+FFFD, which likely replaced bytes that were not valid UTF-8.';
+  const name = variant => replace(variant, 's=Demo Video', 's=Demo \uFFFDVideo');
+  const rtpmap = variant => replace(variant, 'a=rtpmap:97 raw', 'a=rtpmap:97 r\uFFFDaw');
+  const charset = (variant, value) => replace(variant, 't=0 0\r\n', `t=0 0\r\na=charset:${value}\r\n`);
+
+  t.same(messages(name(sdp)), [message(3)], 'U+FFFD in the session name is the only error');
+  t.ok(messages(rtpmap(sdp)).includes(message(9)), 'U+FFFD in an attribute value is reported as well as its pattern');
+  t.same(messages(name(rtpmap(sdp))).filter(m => m.includes('U+FFFD')), [message(3), message(9)], 'each line is reported');
+  t.same(messages(charset(name(rtpmap(sdp)), 'ISO-8859-1')).filter(m => m.includes('U+FFFD')), [message(10)],
+    'a session-level a=charset of another character set applies to the session name, but not to other attributes');
+  t.same(messages(charset(name(sdp), 'utf-8')), [message(3)], 'a=charset:UTF-8 is compared case-insensitively');
+  t.same(messages(Buffer.from(replace(sdp, 'Demo', 'Demo\xff'), 'latin1').toString('utf8')), [message(3)],
+    'bytes that are not valid UTF-8 are reported when the SDP file is decoded as UTF-8');
+  t.end();
+});
+
 test('RFC 4566, RFC 4570 and RFC 6838 tests report each passed or skipped test in verbose mode', t => {
   const sdp = readFixture('valid/st2110-20.sdp');
   const logged = (variant, params) => {
@@ -964,7 +984,7 @@ test('RFC 4566, RFC 4570 and RFC 6838 tests report each passed or skipped test i
 
   const passed = line => line.startsWith('Test Passed: RFC ');
   const lines = logged(sdp, {});
-  t.equal(lines.length, 22, 'one line for each test');
+  t.equal(lines.length, 23, 'one line for each test');
   t.same(lines.filter(line => line.startsWith('Test Skipped')).map(line => line.split(' - ')[0]), [
     'Test Skipped: RFC 4566 Section 5 Test 1',
     'Test Skipped: RFC 4566 Section 5.2 Test 2',
@@ -974,7 +994,7 @@ test('RFC 4566, RFC 4570 and RFC 6838 tests report each passed or skipped test i
     'the other tests pass');
 
   const withOptions = logged(sdp, { checkEndings: true, useIP4: true, multicast: true });
-  t.equal(withOptions.length, 22, 'one line for each test with the options set');
+  t.equal(withOptions.length, 23, 'one line for each test with the options set');
   t.ok(withOptions.every(passed), 'every test passes with the options set');
 
   const lfLines = logged(replace(sdp, /\r\n/g, '\n'), { checkEndings: true });

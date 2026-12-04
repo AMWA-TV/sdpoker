@@ -17,6 +17,7 @@ This is a fork of the original repository from [Streampunk/sdpoker](https://gith
 
 Recent activity on the project (newest first):
 
+- Lines that are not UTF-8 are reported as per RFC 4566, except where a session-level `charset` attribute specifies another character set
 - The web application keeps its link parameters in the fragment of its address, which the browser does not send to the server, and **Copy link** copies a link that can include the SDP itself
 - The web application reads validation options from its query parameters, and keeps its address up to date as a link to the SDP file and options
 - The web application checks line endings only when **Check line endings** is selected, as the command line does only with `--checkEndings`
