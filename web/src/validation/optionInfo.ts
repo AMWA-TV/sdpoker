@@ -88,12 +88,12 @@ export const optionGroups: { title: string; options: OptionInfo[] }[] = [
   },
 ];
 
-const exclusive: [keyof ValidationOptions, keyof ValidationOptions][] = [
+export const exclusive: [keyof ValidationOptions, keyof ValidationOptions][] = [
   ['useIP4', 'useIP6'],
   ['multicast', 'unicast'],
 ];
 
-const skips: (keyof ValidationOptions)[] = ['skipRFC4566', 'skipRFC4570', 'skipST2110'];
+export const skips: (keyof ValidationOptions)[] = ['skipRFC4566', 'skipRFC4570', 'skipST2110'];
 
 // An option is unavailable when turning it on would make a combination that
 // the command-line tool rejects

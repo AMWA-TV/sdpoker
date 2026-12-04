@@ -16,8 +16,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyEdit,
+  documentUrl,
   emptyDocument,
   lineEndingsAvailable,
+  linkTarget,
   openOriginal,
   reset,
   validationInput,
@@ -29,7 +31,7 @@ const normalised = 'v=0\no=- 1 1 IN IP4 192.0.2.1\n';
 const options = { ...defaultOptions, checkEndings: true };
 
 describe('document state', () => {
-  for (const source of ['file', 'example'] as const) {
+  for (const source of ['file', 'example', 'link'] as const) {
     it(`checks the original text and its line endings for an unmodified ${source}`, () => {
       const document = { ...openOriginal(source, 'a.sdp', original), editorText: normalised };
       expect(lineEndingsAvailable(document)).toBe(true);
@@ -70,5 +72,36 @@ describe('document state', () => {
     const document = applyEdit(openOriginal('file', 'a.sdp', original), original + original, true);
     expect(document.source).toBe('file');
     expect(lineEndingsAvailable(document)).toBe(false);
+  });
+
+  it('has a URL that opens an unmodified example or fetched SDP file again', () => {
+    const example = openOriginal('example', 'a.sdp', original, 'examples/a.sdp');
+    const fetched = openOriginal('url', 'https://sdp.example.com/a.sdp', original);
+    expect(documentUrl(example)).toBe('sdp/examples/a.sdp');
+    expect(documentUrl(fetched)).toBe('https://sdp.example.com/a.sdp');
+    expect(documentUrl(applyEdit(example, 'x', false))).toBeUndefined();
+    expect(documentUrl(reset(applyEdit(fetched, 'x', false)))).toBe('https://sdp.example.com/a.sdp');
+    expect(documentUrl(openOriginal('file', 'a.sdp', original))).toBeUndefined();
+    expect(documentUrl(applyEdit(emptyDocument, original, true))).toBeUndefined();
+  });
+
+  it('checks SDP from a link without line endings when they are not the original ones', () => {
+    const document = openOriginal('link', 'SDP from link', normalised, undefined, false);
+    expect(lineEndingsAvailable(document)).toBe(false);
+    expect(validationInput(document, options).options.checkEndings).toBe(false);
+    expect(lineEndingsAvailable(reset(applyEdit(document, 'x', false)))).toBe(false);
+  });
+
+  it('has a link target that is the URL of an SDP file, or the SDP and whether its line endings are the original ones', () => {
+    const fetched = openOriginal('url', 'https://sdp.example.com/a.sdp', original);
+    const file = openOriginal('file', 'a.sdp', original);
+    expect(linkTarget(fetched)).toEqual({ url: 'https://sdp.example.com/a.sdp' });
+    expect(linkTarget(applyEdit(fetched, normalised + 'x', false))).toEqual({
+      sdp: normalised + 'x',
+      originalEndings: false,
+    });
+    expect(linkTarget({ ...file, editorText: normalised })).toEqual({ sdp: original, originalEndings: true });
+    expect(linkTarget(applyEdit(emptyDocument, original, true))).toEqual({ sdp: original, originalEndings: false });
+    expect(linkTarget(emptyDocument)).toBeUndefined();
   });
 });

@@ -49,7 +49,7 @@ export default function OptionsPanel({ options, endingsAvailable, onChange, canR
                     control={
                       <Checkbox
                         size="small"
-                        checked={options[key] && !(endings && !endingsAvailable)}
+                        checked={options[key]}
                         onChange={(event) => onChange({ ...options, [key]: event.target.checked })}
                       />
                     }
