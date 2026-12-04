@@ -52,6 +52,14 @@ export function reset(document: SDPDocument): SDPDocument {
     : document;
 }
 
+// The URL, which may be relative to the page, that opens an unmodified example or fetched SDP file again
+export function documentUrl(document: SDPDocument): string | undefined {
+  if (document.modified) {
+    return undefined;
+  }
+  return document.source === 'example' ? `sdp/${document.path}` : document.source === 'url' ? document.name : undefined;
+}
+
 // The original line endings are known only for an unmodified file, example or fetched SDP
 export function lineEndingsAvailable(document: SDPDocument): boolean {
   return document.originalText !== undefined && !document.modified;

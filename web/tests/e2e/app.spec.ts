@@ -35,9 +35,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
 });
 
-test('an example is checked as soon as it is loaded, with its line endings, and its diagnostics lead to their lines', async ({
-  page,
-}) => {
+test('an example is checked as soon as it is loaded, and its diagnostics lead to their lines', async ({ page }) => {
   const path = 'test/fixtures/invalid/missing-media.sdp';
   const lines = readSource(path).split('\r\n');
   await loadExample(page, 'missing-media.sdp');
@@ -65,6 +63,8 @@ test('an example is checked as soon as it is loaded, with its line endings, and 
 
 test('editing marks the results stale and skips the line-ending check until reverted', async ({ page }) => {
   await loadExample(page, 'missing-media.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
   await page.getByRole('button', { name: 'Validate' }).click();
   await editor(page).click();
   await page.keyboard.press('Control+End');
@@ -72,8 +72,8 @@ test('editing marks the results stale and skips the line-ending check until reve
   await expect(page.getByText('Out of date')).toBeVisible();
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings unknown');
 
-  await page.getByText('Validation options').click();
   await expect(page.getByLabel('Check line endings')).toBeDisabled();
+  await expect(page.getByLabel('Check line endings')).toBeChecked();
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
   await expect(page.getByTestId('endings-skipped')).toContainText('Line-ending validation skipped');
@@ -146,7 +146,11 @@ test('the example box shows the example that is open, and has no clear button', 
   await expect(box).toHaveValue('');
 });
 
-test('pasted SDP is checked without its line endings', async ({ page }) => {
+test('pasted SDP is checked without its line endings, when the line-ending check is selected', async ({ page }) => {
+  await loadExample(page, 'missing-media.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
+  await page.getByRole('button', { name: 'Clear' }).click();
   await editor(page).click();
   await editor(page).evaluate((element, text) => {
     const clipboardData = new DataTransfer();
@@ -188,7 +192,7 @@ test('an SDP file given by the url parameter is fetched and checked as soon as i
   await expect(unreachable(page)).toHaveCount(0);
 });
 
-test('an SDP file given by the url parameter is checked with its own line endings, which are shown in red', async ({
+test('an SDP file given by the url parameter shows its own line endings in red, and is checked with them when the line-ending check is selected', async ({
   page,
 }) => {
   await page.route(remoteUrl, (route) =>
@@ -200,13 +204,19 @@ test('an SDP file given by the url parameter is checked with its own line ending
   await openUrl(page, remoteUrl);
   await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
   await expect(page.getByTestId('line-endings')).toHaveCSS('color', errorColor);
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
+  await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
   await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
 });
 
 test('a url parameter that is a relative path is resolved against the page', async ({ page }) => {
-  await openUrl(page, 'sdp/examples/st2110-20.sdp');
-  await expect(status(page)).toContainText(new URL('sdp/examples/st2110-20.sdp', page.url()).href);
+  await page.route('**/senders/1.sdp', (route) => route.fulfill({ body: readSource('examples/st2110-20.sdp') }));
+  await openUrl(page, 'senders/1.sdp');
+  await expect(status(page)).toContainText(new URL('senders/1.sdp', page.url()).href);
   await expect(editor(page)).toContainText('m=video');
   await expect(page.getByTestId('error-count')).toHaveText('0 errors');
 });
@@ -237,6 +247,93 @@ test('an SDP file that cannot be fetched from the url parameter is reported in a
   await expect(unreachable(page)).toHaveCount(0);
   await expect(editor(page)).toHaveText('');
   await expect(status(page)).toContainText('New SDP');
+  // Reloading the page tries to fetch the SDP file again
+  await expect.poll(() => search(page)).toBe(`?url=${encodeURIComponent(remoteUrl)}`);
+});
+
+const search = (page: Page) => new URL(page.url()).search;
+
+test('a url parameter that links to an example opens the example', async ({ page }) => {
+  await openUrl(page, 'sdp/examples/st2110-20.sdp');
+  await expect(page.getByLabel('Load an example or test fixture')).toHaveValue('st2110-20.sdp');
+  await expect(status(page)).toContainText('st2110-20.sdp');
+  await expect(page.getByTestId('github-link')).toBeVisible();
+  await expect(page.getByTestId('error-count')).toHaveText('0 errors');
+  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp');
+});
+
+test('the query parameters set the options, and the ones that cannot be used are reported and removed', async ({
+  page,
+}) => {
+  await page.goto('./?should=1&noCopy=0&useIP4=1&useIP6=1&ipmx=yes&foo=1');
+  await expect(page.getByTestId('link-warnings')).toContainText(
+    "'useIP4' and 'useIP6' cannot both be 1, so neither is set.",
+  );
+  await expect(page.getByTestId('link-warnings')).toContainText(
+    "'ipmx=yes' is ignored, because the value of an option is 1 or 0.",
+  );
+  await expect(page.getByTestId('link-warnings')).toContainText(
+    "'foo' is not a validation option that a link can set, so it is ignored.",
+  );
+  await expect(page.getByTestId('changed-options')).toHaveText('· 2 changed from defaults');
+  await page.getByText('Validation options').click();
+  await expect(page.getByLabel('Check "should" clauses')).toBeChecked();
+  await expect(page.getByLabel('Fail copies of examples')).not.toBeChecked();
+  await expect(page.getByLabel('IPv4 only')).not.toBeChecked();
+  await expect(page.getByLabel('IPv6 only')).not.toBeChecked();
+  await expect.poll(() => search(page)).toBe('?should=1&noCopy=0');
+});
+
+test('an SDP file given by the url parameter is checked as soon as it is loaded with the options from the query parameters', async ({
+  page,
+}) => {
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({
+      body: readSource('examples/st2110-20.sdp').replaceAll('\r\n', '\n'),
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }),
+  );
+  await page.goto(`./?url=${encodeURIComponent(remoteUrl)}&checkEndings=1`);
+  await expect(page.getByTestId('line-endings')).toHaveText('Original line endings (LF)');
+  await expect(page.getByTestId('line-endings')).toHaveCSS('color', errorColor);
+  await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
+  await expect(page.getByTestId('diagnostic').filter({ hasText: 'CRLF' }).first()).toBeVisible();
+});
+
+test('the address links to the example or fetched SDP file that is open, until it is edited, and to the options', async ({
+  page,
+}) => {
+  await loadExample(page, 'st2110-20.sdp');
+  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp');
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check "should" clauses').check();
+  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
+
+  await editor(page).click();
+  await page.keyboard.type('x');
+  await expect.poll(() => search(page)).toBe('?should=1');
+  await page.getByRole('button', { name: 'Revert to original' }).click();
+  await expect.poll(() => search(page)).toBe('?url=sdp%2Fexamples%2Fst2110-20.sdp&should=1');
+
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name: 'opened.sdp', mimeType: 'application/sdp', buffer: Buffer.from('v=0\r\n') });
+  await expect(status(page)).toContainText('opened.sdp');
+  await expect.poll(() => search(page)).toBe('?should=1');
+  await page.getByLabel('Check "should" clauses').uncheck();
+  await expect.poll(() => search(page)).toBe('');
+
+  // Reverting a fetched SDP file links to it again
+  await page.route(remoteUrl, (route) =>
+    route.fulfill({ body: readSource('examples/st2110-20.sdp'), headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await openUrl(page, remoteUrl);
+  await expect(status(page)).toContainText(remoteUrl);
+  await editor(page).click();
+  await page.keyboard.type('x');
+  await expect.poll(() => search(page)).toBe('');
+  await page.getByRole('button', { name: 'Revert to original' }).click();
+  await expect.poll(() => search(page)).toBe(`?url=${encodeURIComponent(remoteUrl)}`);
 });
 
 test('an HTTP error from the url parameter is reported in the dialog with the status', async ({ page }) => {
@@ -366,17 +463,26 @@ test('an example selected before a revert is not opened', async ({ page }) => {
   await expect(status(page)).toContainText('missing-media.sdp');
 });
 
-test('the results say the line-ending check was skipped only when the line endings are unknown', async ({ page }) => {
+test('the results say the line-ending check was skipped only when it is selected and the line endings are unknown', async ({
+  page,
+}) => {
   await loadExample(page, 'missing-media.sdp');
-  await page.getByText('Validation options').click();
-  await page.getByLabel('Check line endings').uncheck();
+  await editor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('x');
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
   await expect(page.getByTestId('endings-skipped')).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Revert to original' }).click();
+  await page.getByText('Validation options').click();
+  await page.getByLabel('Check line endings').check();
   await editor(page).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('x');
+  await page.getByRole('button', { name: 'Validate' }).click();
+  await expect(page.getByTestId('endings-skipped')).toBeVisible();
+
   await page.getByLabel('Skip RFC 4566 checks').check();
   await page.getByRole('button', { name: 'Validate' }).click();
   await expect(page.getByText('Out of date')).toHaveCount(0);
