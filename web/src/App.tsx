@@ -53,12 +53,13 @@ import {
   documentUrl,
   emptyDocument,
   lineEndingsAvailable,
+  linkTarget,
   openOriginal,
   reset,
   validationInput,
   type SDPDocument,
 } from './document/document';
-import { linkSearch, parseLink } from './document/link';
+import { type Link as LinkParameters, linkParameters, parseLink } from './document/link';
 import amwaLogo from './assets/AMWA-logo.png';
 import { setDiagnostics, showLine } from './editor/diagnostics';
 import { defaultOptions } from './validation/defaults';
@@ -67,6 +68,9 @@ import { validateSDP } from './validation/sdpoker';
 import type { ValidationOptions, ValidationResult } from './validation/types';
 
 const repositoryUrl = 'https://github.com/AMWA-TV/sdpoker';
+
+// The session storage item that keeps the SDP from a link, and whether its line endings are the original ones
+const linkStorageKey = 'sdpoker-link';
 
 // The colours of the AMWA specification pages
 const amwaBlue = '#418ab3';
@@ -129,18 +133,48 @@ interface Checked {
   endingsSkipped: boolean;
 }
 
+function checkResult(checkedDocument: SDPDocument, checkedOptions: ValidationOptions): Checked {
+  const input = validationInput(checkedDocument, checkedOptions);
+  const result = validateSDP(input.text, input.options);
+  return {
+    result,
+    options: input.options,
+    editorText: checkedDocument.editorText,
+    endingsSkipped: checkedOptions.checkEndings && !lineEndingsAvailable(checkedDocument),
+  };
+}
+
+// The address does not keep the SDP from a link, so the SDP is kept for the tab, so that reloading the page opens it again
+function linkedDocument(link: LinkParameters): SDPDocument {
+  const stored = sessionStorage.getItem(linkStorageKey);
+  const linked: { sdp: string; originalEndings: boolean } | undefined =
+    link.sdp !== undefined
+      ? { sdp: link.sdp, originalEndings: link.originalEndings }
+      : link.url === undefined && stored !== null
+        ? JSON.parse(stored)
+        : undefined;
+  if (!linked) {
+    return emptyDocument;
+  }
+  sessionStorage.setItem(linkStorageKey, JSON.stringify(linked));
+  return openOriginal('link', 'SDP from link', linked.sdp, undefined, linked.originalEndings);
+}
+
 export default function App() {
-  // The SDP file to open and the options to use when the page loads, from the query parameters
-  const [link] = useState(() => parseLink(window.location.search));
+  // The SDP or SDP file to open and the options to use when the page loads, from the link's parameters
+  const [link] = useState(() => parseLink(window.location.search, window.location.hash));
   const [linkWarnings, setLinkWarnings] = useState(link.warnings);
-  const [document, setDocument] = useState<SDPDocument>(emptyDocument);
+  const [document, setDocument] = useState(() => linkedDocument(link));
   const [options, setOptions] = useState<ValidationOptions>(link.options);
-  const [checked, setChecked] = useState<Checked>();
+  // SDP from a link is checked at once
+  const [checked, setChecked] = useState(() =>
+    document.originalText !== undefined ? checkResult(document, options) : undefined,
+  );
   const [manifest, setManifest] = useState<ManifestEntry[]>([]);
   const [urlParameter] = useState(() =>
     link.url !== undefined ? { value: link.url, url: httpUrl(link.url) } : undefined,
   );
-  // The address keeps the 'url' query parameter until another SDP file is opened or the SDP is edited,
+  // The address keeps the 'url' parameter until another SDP file is opened or the SDP is edited,
   // so that reloading the page tries to fetch it again
   const [pendingUrl, setPendingUrl] = useState(link.url);
   const [loadError, setLoadError] = useState(() =>
@@ -149,7 +183,10 @@ export default function App() {
       : undefined,
   );
   const [unreachable, setUnreachable] = useState<Unreachable>();
+  const [copied, setCopied] = useState(false);
+  const [uncopied, setUncopied] = useState<{ href: string; open: boolean }>();
   const closeUnreachable = () => setUnreachable((current) => current && { ...current, open: false });
+  const closeUncopied = () => setUncopied((current) => current && { ...current, open: false });
   const latestLoad = useRef(0);
   const view = useRef<EditorView>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -164,27 +201,22 @@ export default function App() {
 
   useEffect(() => localStorage.setItem('sdpoker-theme', dark ? 'dark' : 'light'), [dark]);
 
-  const check = (checkedDocument: SDPDocument, checkedOptions: ValidationOptions) => {
-    const input = validationInput(checkedDocument, checkedOptions);
-    const result = validateSDP(input.text, input.options);
-    setChecked({
-      result,
-      options: input.options,
-      editorText: checkedDocument.editorText,
-      endingsSkipped: checkedOptions.checkEndings && !lineEndingsAvailable(checkedDocument),
-    });
-  };
+  const check = (checkedDocument: SDPDocument, checkedOptions: ValidationOptions) =>
+    setChecked(checkResult(checkedDocument, checkedOptions));
 
   // The editor receives the text of a loaded document when it renders, so mark the lines after that
   useEffect(() => {
     view.current?.dispatch({ effects: setDiagnostics.of(checked?.result.diagnostics ?? []) });
   }, [checked]);
 
-  // An opened file, example or fetched SDP is checked at once
+  // An opened file, example, fetched SDP or SDP from a link is checked at once
   const load = (next: SDPDocument) => {
     setLoadError(undefined);
     setPendingUrl(undefined);
     setDocument(next);
+    if (next.source !== 'link') {
+      sessionStorage.removeItem(linkStorageKey);
+    }
     if (next.originalText !== undefined) {
       check(next, options);
     } else {
@@ -251,9 +283,23 @@ export default function App() {
         }
       });
     }
-    // The page opens the 'url' query parameter once, when it loads
+    // The page opens the SDP or SDP file given by the link once, when it loads
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A browser does not reload the page when only the fragment of the address changes, so a new link is opened by reloading
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    window.addEventListener('hashchange', reload);
+    return () => window.removeEventListener('hashchange', reload);
+  }, []);
+
+  useEffect(() => {
+    if (copied) {
+      const timeout = setTimeout(() => setCopied(false), 2000);
+      return () => clearTimeout(timeout);
+    }
+  }, [copied]);
 
   const clear = () => {
     latestLoad.current++;
@@ -279,15 +325,33 @@ export default function App() {
   const lineCount = document.editorText === '' ? 0 : document.editorText.split('\n').length;
 
   // The address is a link to the SDP file that is open, if there is one, with the options
-  // It is replaced, rather than added to the history, so that the back button leaves the page
-  const search = linkSearch(documentUrl(document) ?? pendingUrl, options);
+  // The parameters are in the fragment, which the browser does not send to the server
+  // The address is replaced, rather than added to the history, so that the back button leaves the page
+  const url = documentUrl(document) ?? pendingUrl;
+  const parameters = linkParameters(url !== undefined ? { url } : undefined, options);
   useEffect(() => {
     const address = new URL(window.location.href);
-    address.search = search;
+    address.search = '';
+    address.hash = parameters;
     if (address.href !== window.location.href) {
       window.history.replaceState(window.history.state, '', address);
     }
-  }, [search]);
+  }, [parameters]);
+
+  // A link to what is open, which can include the SDP itself
+  const target = linkTarget(document);
+  const copyLink = () => {
+    const address = new URL(window.location.href);
+    address.search = '';
+    address.hash = linkParameters(target, options);
+    const showLink = () => setUncopied({ href: address.href, open: true });
+    // Browsers provide the clipboard only to a secure context, so not over HTTP from another machine
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(address.href).then(() => setCopied(true), showLink);
+    } else {
+      showLink();
+    }
+  };
 
   return (
     <ThemeProvider theme={theme}>
@@ -369,7 +433,7 @@ export default function App() {
           )}
           {linkWarnings.length > 0 && (
             <Alert severity="warning" sx={{ mb: 1 }} onClose={() => setLinkWarnings([])} data-testid="link-warnings">
-              Some of the link&apos;s query parameters were not used:
+              Some of the link&apos;s parameters were not used:
               <Box component="ul" sx={{ my: 0, pl: 2 }}>
                 {linkWarnings.map((warning) => (
                   <li key={warning}>{warning}</li>
@@ -420,6 +484,29 @@ export default function App() {
                   Open SDP file
                 </Button>
               </Stack>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={uncopied?.open ?? false} onClose={closeUncopied} fullWidth aria-labelledby="uncopied-title">
+            <DialogTitle id="uncopied-title" sx={{ pr: 6 }}>
+              Copy link
+            </DialogTitle>
+            <IconButton aria-label="Close" onClick={closeUncopied} sx={{ position: 'absolute', right: 8, top: 8 }}>
+              <CloseIcon />
+            </IconButton>
+            <DialogContent>
+              <DialogContentText sx={{ mb: 2 }}>
+                SDPoker couldn't copy the link to the clipboard. Copy it from here instead:
+              </DialogContentText>
+              <TextField
+                value={uncopied?.href ?? ''}
+                label="Link"
+                multiline
+                rows={4}
+                fullWidth
+                autoFocus
+                onFocus={(e) => e.target.select()}
+                slotProps={{ htmlInput: { readOnly: true, sx: { fontFamily: 'monospace' } } }}
+              />
             </DialogContent>
           </Dialog>
 
@@ -483,6 +570,13 @@ export default function App() {
                       }}
                     >
                       Revert to original
+                    </Button>
+                  </Tooltip>
+                )}
+                {target && (
+                  <Tooltip title="Copy a link that opens this SDP with the validation options" describeChild>
+                    <Button size="small" sx={{ py: 0 }} onClick={copyLink}>
+                      {copied ? 'Link copied' : 'Copy link'}
                     </Button>
                   </Tooltip>
                 )}
