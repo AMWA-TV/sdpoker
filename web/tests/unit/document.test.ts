@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyEdit,
+  documentUrl,
   emptyDocument,
   lineEndingsAvailable,
   openOriginal,
@@ -70,5 +71,16 @@ describe('document state', () => {
     const document = applyEdit(openOriginal('file', 'a.sdp', original), original + original, true);
     expect(document.source).toBe('file');
     expect(lineEndingsAvailable(document)).toBe(false);
+  });
+
+  it('has a URL that opens an unmodified example or fetched SDP file again', () => {
+    const example = openOriginal('example', 'a.sdp', original, 'examples/a.sdp');
+    const fetched = openOriginal('url', 'https://sdp.example.com/a.sdp', original);
+    expect(documentUrl(example)).toBe('sdp/examples/a.sdp');
+    expect(documentUrl(fetched)).toBe('https://sdp.example.com/a.sdp');
+    expect(documentUrl(applyEdit(example, 'x', false))).toBeUndefined();
+    expect(documentUrl(reset(applyEdit(fetched, 'x', false)))).toBe('https://sdp.example.com/a.sdp');
+    expect(documentUrl(openOriginal('file', 'a.sdp', original))).toBeUndefined();
+    expect(documentUrl(applyEdit(emptyDocument, original, true))).toBeUndefined();
   });
 });
